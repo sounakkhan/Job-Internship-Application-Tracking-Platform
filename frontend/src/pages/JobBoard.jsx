@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Search,
   SlidersHorizontal,
@@ -8,11 +9,17 @@ import {
   Layers,
   ArrowUpRight,
   IndianRupee,
+  CheckCircle2,
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
+import { useAuth } from '../context/AuthContext';
 
 export default function JobBoard() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const [jobs, setJobs] = useState([]);
+  const [appliedJobIds, setAppliedJobIds] = useState([]);
+  const [applyingJobId, setApplyingJobId] = useState(null);
   const [filters, setFilters] = useState({ title: '', skills: '', location: '', category: '' });
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
@@ -33,9 +40,29 @@ export default function JobBoard() {
     }
   };
 
+  const fetchAppliedJobs = async () => {
+    if (user?.role !== 'Student') {
+      setAppliedJobIds([]);
+      return;
+    }
+    try {
+      const { data } = await axiosClient.get('/applications/my');
+      const ids = (Array.isArray(data) ? data : [])
+        .map((app) => (typeof app.job === 'object' ? app.job?._id : app.job))
+        .filter(Boolean);
+      setAppliedJobIds(ids);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   useEffect(() => {
     fetchJobs();
   }, []);
+
+  useEffect(() => {
+    fetchAppliedJobs();
+  }, [user]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -50,14 +77,22 @@ export default function JobBoard() {
 
   const handleApply = async (jobId) => {
     setFeedback({ type: '', text: '' });
+    setApplyingJobId(jobId);
     try {
       await axiosClient.post('/applications', { jobId });
-      setFeedback({ type: 'success', text: 'Application submitted! Track its progress in your dashboard.' });
+      setAppliedJobIds((prev) => (prev.includes(jobId) ? prev : [...prev, jobId]));
+      navigate('/student/dashboard');
     } catch (err) {
+      const message = err.response?.data?.message || 'Could not apply. Make sure your resume is uploaded.';
+      if (message.toLowerCase().includes('already applied')) {
+        setAppliedJobIds((prev) => (prev.includes(jobId) ? prev : [...prev, jobId]));
+      }
       setFeedback({
         type: 'error',
-        text: err.response?.data?.message || 'Could not apply. Make sure your resume is uploaded.',
+        text: message,
       });
+    } finally {
+      setApplyingJobId(null);
     }
   };
 
@@ -178,6 +213,9 @@ export default function JobBoard() {
           <div className="grid md:grid-cols-2 gap-6">
             {jobs.map((job) => {
               const isInternship = job.type?.toLowerCase() === 'internship';
+              const isAlreadyApplied = appliedJobIds.includes(job._id);
+              const isApplying = applyingJobId === job._id;
+
               return (
                 <div
                   key={job._id}
@@ -249,13 +287,26 @@ export default function JobBoard() {
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => handleApply(job._id)}
-                    className="w-full flex items-center justify-center gap-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white py-2.5 rounded-xl text-sm font-semibold shadow-sm shadow-indigo-200/80 transition-all cursor-pointer"
-                  >
-                    <span>One-Click Apply</span>
-                    <ArrowUpRight className="w-4 h-4" />
-                  </button>
+                  {isAlreadyApplied ? (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/student/dashboard')}
+                      className="w-full flex items-center justify-center gap-1.5 bg-emerald-100 hover:bg-emerald-200/80 text-emerald-800 border border-emerald-200 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Applied · View Dashboard</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isApplying}
+                      onClick={() => handleApply(job._id)}
+                      className="w-full flex items-center justify-center gap-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60 text-white py-2.5 rounded-xl text-sm font-semibold shadow-sm shadow-indigo-200/80 transition-all cursor-pointer"
+                    >
+                      <span>{isApplying ? 'Applying...' : 'One-Click Apply'}</span>
+                      <ArrowUpRight className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               );
             })}

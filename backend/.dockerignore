@@ -1,0 +1,17 @@
+# Exclude installed Node.js dependencies
+node_modules
+
+# Exclude environment variables and sensitive credentials
+.env
+
+# Exclude Git repository data
+.git
+
+# Exclude npm debug logs
+npm-debug.log
+
+# Exclude uploaded files from the Docker build context
+uploads/*
+
+# Keep the uploads directory placeholder
+!uploads/.gitkeep

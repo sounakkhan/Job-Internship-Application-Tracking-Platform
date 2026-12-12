@@ -1,15 +1,17 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useState } from 'react';
-import { ArrowRight, Briefcase, Lock, Mail } from 'lucide-react';
+import { ArrowRight, Briefcase, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { requestPasswordReset, resetPassword } from '../api/authApi';
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [resetStep, setResetStep] = useState(0);
   const [demoOtp, setDemoOtp] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -39,6 +41,8 @@ export default function Login() {
   const startPasswordReset = () => {
     setResetEmail(email);
     setResetStep(1);
+    setShowPassword(false);
+    setShowNewPassword(false);
     setError('');
     setSuccessMessage('');
     setDemoOtp('');
@@ -76,6 +80,8 @@ export default function Login() {
       setPassword('');
       setOtp('');
       setNewPassword('');
+      setShowPassword(false);
+      setShowNewPassword(false);
       setResetStep(0);
       setDemoOtp('');
       setSuccessMessage(data.message || 'Password reset successfully. You can now sign in.');
@@ -91,6 +97,8 @@ export default function Login() {
     setPassword('');
     setOtp('');
     setNewPassword('');
+    setShowPassword(false);
+    setShowNewPassword(false);
     setResetStep(0);
     setDemoOtp('');
     setError('');
@@ -183,14 +191,22 @@ export default function Login() {
                     <Lock className="w-4 h-4 text-indigo-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       id="login-password"
-                      type="password"
+                      type={showPassword ? 'text' : 'password'}
                       placeholder="********"
                       required
                       autoComplete="current-password"
-                      className="w-full pl-10 pr-4 py-2.5 text-sm bg-sky-50/45 border border-indigo-200/85 rounded-xl text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all"
+                      className="w-full pl-10 pr-10 py-2.5 text-sm bg-sky-50/45 border border-indigo-200/85 rounded-xl text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all"
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-indigo-400 hover:text-indigo-600 transition-colors cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
                   </div>
                 </div>
 
@@ -278,15 +294,23 @@ export default function Login() {
                   <Lock className="w-4 h-4 text-indigo-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     id="new-password"
-                    type="password"
+                    type={showNewPassword ? 'text' : 'password'}
                     minLength={8}
                     required
                     autoComplete="new-password"
                     placeholder="At least 8 characters, including a number"
-                    className="w-full pl-10 pr-4 py-2.5 text-sm bg-sky-50/45 border border-indigo-200/85 rounded-xl text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all"
+                    className="w-full pl-10 pr-10 py-2.5 text-sm bg-sky-50/45 border border-indigo-200/85 rounded-xl text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all"
                     value={newPassword}
                     onChange={(event) => setNewPassword(event.target.value)}
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-indigo-400 hover:text-indigo-600 transition-colors cursor-pointer"
+                  >
+                    {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
               <button

@@ -20,40 +20,125 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # Step 1: Get the latest repository code
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Step 2: Configure SSH securely
       - name: Configure SSH
+        shell: bash
         env:
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
           EC2_HOST: ${{ secrets.EC2_HOST }}
         run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/skillsync-key.pem
-          chmod 600 ~/.ssh/skillsync-key.pem
-          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
+          set -euo pipefail
 
+          echo "Checking GitHub Actions runner..."
+
+          echo "HOME=$HOME"
+          echo "RUNNER_TEMP=$RUNNER_TEMP"
+
+          SSH_DIR="$RUNNER_TEMP/skillsync-ssh"
+
+          mkdir -p "$SSH_DIR"
+          chmod 700 "$SSH_DIR"
+
+          if [ -z "$EC2_SSH_KEY" ]; then
+            echo "ERROR: EC2_SSH_KEY secret is missing"
+            exit 1
+          fi
+
+          if [ -z "$EC2_HOST" ]; then
+            echo "ERROR: EC2_HOST secret is missing"
+            exit 1
+          fi
+
+          echo "Writing SSH private key..."
+
+          printf '%s\n' "$EC2_SSH_KEY" > "$SSH_DIR/skillsync-key.pem"
+
+          chmod 600 "$SSH_DIR/skillsync-key.pem"
+
+          echo "Validating SSH private key..."
+
+          ssh-keygen -y -f "$SSH_DIR/skillsync-key.pem" > /dev/null
+
+          echo "Adding EC2 host key..."
+
+          ssh-keyscan -H "$EC2_HOST" >> "$SSH_DIR/known_hosts"
+
+          chmod 600 "$SSH_DIR/known_hosts"
+
+          echo "SSH configuration completed successfully."
+
+      # Step 3: Connect and deploy application
       - name: Deploy application on EC2
+        shell: bash
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
+          SSH_DIR: ${{ runner.temp }}/skillsync-ssh
         run: |
-          ssh -i ~/.ssh/skillsync-key.pem \
+          set -euo pipefail
+
+          if [ -z "$EC2_USER" ]; then
+            echo "ERROR: EC2_USER secret is missing"
+            exit 1
+          fi
+
+          echo "Connecting to EC2..."
+
+          ssh \
+            -i "$SSH_DIR/skillsync-key.pem" \
+            -o UserKnownHostsFile="$SSH_DIR/known_hosts" \
             -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes \
+            -o ConnectTimeout=20 \
             "$EC2_USER@$EC2_HOST" << 'EOF'
+
           set -Eeuo pipefail
 
-          cd /home/ubuntu/Job-Internship-Application-Tracking-Platform
+          echo "Connected to EC2 successfully."
+
+          PROJECT_DIR="/home/ubuntu/Job-Internship-Application-Tracking-Platform"
+
+          cd "$PROJECT_DIR"
+
+          echo "Checking current Git branch..."
+
+          git branch --show-current
+
+          echo "Pulling latest devops branch..."
 
           git pull --ff-only origin devops
 
-          test -f backend/.env || {
+          echo "Checking backend environment file..."
+
+          if [ ! -f backend/.env ]; then
             echo "ERROR: backend/.env is missing"
             exit 1
-          }
+          fi
+
+          echo "Checking Docker Compose..."
+
+          docker compose version
+
+          echo "Building and starting SkillSync containers..."
 
           docker compose -f Devops/docker-compose.yaml up -d --build --remove-orphans
 
+          echo "Current Docker containers:"
+
           docker ps
+
+          echo "SkillSync EC2 deployment completed."
+
           EOF
+
+      # Step 4: Deployment summary
+      - name: Deployment summary
+        if: success()
+        run: |
+          echo "SkillSync deployment completed successfully."
+          echo "Target: AWS EC2"
+          echo "Branch: devops"

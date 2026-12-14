@@ -1,7 +1,7 @@
 
 name: SkillSync EC2 Deployment
 
-on:
+'on':
   pull_request:
     branches:
       - devops
@@ -50,38 +50,28 @@ jobs:
             exit 1
           fi
 
-          echo "Required secrets are present."
-
           echo "STEP 3: Creating SSH directory"
-
           mkdir -pv "$HOME/.ssh"
           chmod 700 "$HOME/.ssh"
 
           echo "STEP 4: Writing private key"
-
           printf '%s\n' "$EC2_SSH_KEY" > "$HOME/.ssh/skillsync-key.pem"
           chmod 600 "$HOME/.ssh/skillsync-key.pem"
 
           echo "STEP 5: Validating private key"
-
           ssh-keygen -y -f "$HOME/.ssh/skillsync-key.pem" > /dev/null
 
           echo "STEP 6: Scanning EC2 host"
 
           if ! timeout 20s ssh-keyscan -T 10 -p 22 -H "$EC2_HOST" > "$HOME/.ssh/known_hosts" 2>/dev/null; then
-            echo "ERROR: Could not retrieve EC2 SSH host key."
-            echo "Check EC2_HOST and EC2 security group inbound port 22."
+            echo "ERROR: Could not retrieve EC2 SSH host key"
             exit 1
           fi
 
-          if [ ! -s "$HOME/.ssh/known_hosts" ]; then
-            echo "ERROR: known_hosts is empty."
-            exit 1
-          fi
-
+          test -s "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
-          echo "SUCCESS: SSH configuration completed."
+          echo "SSH configuration completed."
 
       - name: Test EC2 SSH connection
         env:
@@ -90,19 +80,12 @@ jobs:
         run: |
           set -e
 
-          if [ -z "$EC2_USER" ]; then
-            echo "ERROR: EC2_USER is missing."
-            exit 1
-          fi
-
-          echo "Testing SSH connection to EC2..."
-
           ssh -i "$HOME/.ssh/skillsync-key.pem" \
             -o StrictHostKeyChecking=yes \
             -o BatchMode=yes \
             -o ConnectTimeout=20 \
             "$EC2_USER@$EC2_HOST" \
-            "echo 'SSH connection successful'; hostname"
+            "echo 'EC2 SSH connection successful'; hostname"
 
       - name: Deploy SkillSync on EC2
         env:
@@ -120,30 +103,22 @@ jobs:
 
             PROJECT_DIR="$HOME/Job-Internship-Application-Tracking-Platform"
 
-            echo "Starting SkillSync deployment..."
-
             cd "$PROJECT_DIR"
 
             echo "Updating source code..."
             git pull --ff-only origin devops
 
-            echo "Checking backend environment..."
-
             if [ ! -f backend/.env ]; then
-              echo "ERROR: backend/.env is missing on EC2."
+              echo "ERROR: backend/.env is missing"
               exit 1
             fi
 
             echo "Validating Docker Compose..."
             docker compose -f Devops/docker-compose.yaml config -q
 
-            echo "Building and deploying containers..."
+            echo "Building and deploying..."
+            docker compose -f Devops/docker-compose.yaml up -d --build --remove-orphans
 
-            docker compose \
-              -f Devops/docker-compose.yaml \
-              up -d --build --remove-orphans
-
-            echo "Checking container status..."
             docker compose -f Devops/docker-compose.yaml ps
 
             echo "Deployment completed."
@@ -153,6 +128,6 @@ jobs:
       - name: Deployment summary
         if: success()
         run: |
-          echo "SkillSync successfully deployed to AWS EC2."
+          echo "SkillSync deployment completed successfully."
           echo "Branch: devops"
           echo "Environment: Development"

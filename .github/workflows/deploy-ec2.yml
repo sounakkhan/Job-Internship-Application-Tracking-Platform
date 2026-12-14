@@ -2,10 +2,10 @@
 name: SkillSync EC2 Deployment
 
 on:
-  workflow_dispatch:
   push:
     branches:
       - devops
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,125 +20,83 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # Step 1: Get the latest repository code
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # Step 2: Configure SSH securely
       - name: Configure SSH
-        shell: bash
         env:
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
           EC2_HOST: ${{ secrets.EC2_HOST }}
         run: |
-          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
 
-          echo "Checking GitHub Actions runner..."
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/skillsync-key.pem
+          chmod 600 ~/.ssh/skillsync-key.pem
 
-          echo "HOME=$HOME"
-          echo "RUNNER_TEMP=$RUNNER_TEMP"
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
 
-          SSH_DIR="$RUNNER_TEMP/skillsync-ssh"
-
-          mkdir -p "$SSH_DIR"
-          chmod 700 "$SSH_DIR"
-
-          if [ -z "$EC2_SSH_KEY" ]; then
-            echo "ERROR: EC2_SSH_KEY secret is missing"
-            exit 1
-          fi
-
-          if [ -z "$EC2_HOST" ]; then
-            echo "ERROR: EC2_HOST secret is missing"
-            exit 1
-          fi
-
-          echo "Writing SSH private key..."
-
-          printf '%s\n' "$EC2_SSH_KEY" > "$SSH_DIR/skillsync-key.pem"
-
-          chmod 600 "$SSH_DIR/skillsync-key.pem"
-
-          echo "Validating SSH private key..."
-
-          ssh-keygen -y -f "$SSH_DIR/skillsync-key.pem" > /dev/null
-
-          echo "Adding EC2 host key..."
-
-          ssh-keyscan -H "$EC2_HOST" >> "$SSH_DIR/known_hosts"
-
-          chmod 600 "$SSH_DIR/known_hosts"
-
-          echo "SSH configuration completed successfully."
-
-      # Step 3: Connect and deploy application
-      - name: Deploy application on EC2
-        shell: bash
+      - name: Deploy SkillSync on EC2
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
-          SSH_DIR: ${{ runner.temp }}/skillsync-ssh
         run: |
-          set -euo pipefail
-
-          if [ -z "$EC2_USER" ]; then
-            echo "ERROR: EC2_USER secret is missing"
-            exit 1
-          fi
-
-          echo "Connecting to EC2..."
-
-          ssh \
-            -i "$SSH_DIR/skillsync-key.pem" \
-            -o UserKnownHostsFile="$SSH_DIR/known_hosts" \
+          ssh -i ~/.ssh/skillsync-key.pem \
             -o StrictHostKeyChecking=yes \
-            -o BatchMode=yes \
-            -o ConnectTimeout=20 \
             "$EC2_USER@$EC2_HOST" << 'EOF'
 
-          set -Eeuo pipefail
+            set -Eeuo pipefail
 
-          echo "Connected to EC2 successfully."
+            PROJECT_DIR="$HOME/Job-Internship-Application-Tracking-Platform"
 
-          PROJECT_DIR="/home/ubuntu/Job-Internship-Application-Tracking-Platform"
+            echo "Starting SkillSync deployment..."
 
-          cd "$PROJECT_DIR"
+            cd "$PROJECT_DIR"
 
-          echo "Checking current Git branch..."
+            echo "Updating source code..."
+            git pull --ff-only origin devops
 
-          git branch --show-current
+            echo "Checking backend environment file..."
+            if [ ! -f backend/.env ]; then
+              echo "ERROR: backend/.env is missing!"
+              exit 1
+            fi
 
-          echo "Pulling latest devops branch..."
+            echo "Building and deploying containers..."
+            docker compose \
+              -f Devops/docker-compose.yaml \
+              up -d --build --remove-orphans
 
-          git pull --ff-only origin devops
+            echo "Checking container status..."
+            docker ps
 
-          echo "Checking backend environment file..."
+            echo "Waiting for backend health..."
+            for i in $(seq 1 30); do
+              STATUS=$(docker inspect \
+                --format='{{.State.Health.Status}}' \
+                skillsync-backend 2>/dev/null || true)
 
-          if [ ! -f backend/.env ]; then
-            echo "ERROR: backend/.env is missing"
-            exit 1
-          fi
+              if [ "$STATUS" = "healthy" ]; then
+                echo "Backend is healthy!"
+                break
+              fi
 
-          echo "Checking Docker Compose..."
+              if [ "$i" -eq 30 ]; then
+                echo "ERROR: Backend did not become healthy."
+                docker logs --tail 100 skillsync-backend
+                exit 1
+              fi
 
-          docker compose version
+              sleep 10
+            done
 
-          echo "Building and starting SkillSync containers..."
-
-          docker compose -f Devops/docker-compose.yaml up -d --build --remove-orphans
-
-          echo "Current Docker containers:"
-
-          docker ps
-
-          echo "SkillSync EC2 deployment completed."
+            echo "SkillSync deployment completed!"
 
           EOF
 
-      # Step 4: Deployment summary
       - name: Deployment summary
         if: success()
         run: |
-          echo "SkillSync deployment completed successfully."
-          echo "Target: AWS EC2"
+          echo "SkillSync successfully deployed to AWS EC2."
           echo "Branch: devops"

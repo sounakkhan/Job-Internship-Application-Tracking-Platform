@@ -73,6 +73,9 @@ services:
       context: ../frontend
       dockerfile: Dockerfile
 
+      args:
+        VITE_API_URL: http://3.107.42.36:5000/api
+
     container_name: skillsync-frontend
     restart: unless-stopped
 

@@ -12,6 +12,10 @@ RUN npm ci
 # Copy frontend source code
 COPY . .
 
+# Pass API URL during production build
+ARG VITE_API_URL
+ENV VITE_API_URL=${VITE_API_URL}
+
 # Build production application
 RUN npm run build
 

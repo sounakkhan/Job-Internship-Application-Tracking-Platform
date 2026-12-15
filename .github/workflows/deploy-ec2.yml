@@ -1,7 +1,7 @@
 
 name: SkillSync EC2 Deployment
 
-'on':
+on:
   pull_request:
     branches:
       - devops

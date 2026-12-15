@@ -22,7 +22,6 @@ COPY . .
 # Ensures the node user has permission to write uploaded files.
 # Follows the Principle of Least Privilege (PoLP).
 RUN mkdir -p /app/uploads && chown -R node:node /app
-RUN mkdir -p /app/uploads && chown -R node:node /app
 
 # Set the application environment to production
 ENV NODE_ENV=production

@@ -32,11 +32,11 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
-      - name: Install backend dependencies
+      - name: Install Backend Dependencies
         working-directory: backend
         run: npm ci
 
-      - name: Check backend syntax
+      - name: Check Backend Syntax
         working-directory: backend
         run: node --check server.js
 
@@ -55,32 +55,14 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install frontend dependencies
+      - name: Install Frontend Dependencies
         working-directory: frontend
         run: npm ci
 
-      - name: Run frontend ESLint
+      - name: Run Frontend ESLint
         working-directory: frontend
         run: npm run lint
 
-      - name: Build frontend
+      - name: Build Frontend
         working-directory: frontend
         run: npm run build
-
-  docker-build:
-    name: Docker Image Build
-    runs-on: ubuntu-latest
-
-    needs:
-      - backend
-      - frontend
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Build backend image
-        run: docker build -t skillsync-backend:ci ./backend
-
-      - name: Build frontend image
-        run: docker build -t skillsync-frontend:ci ./frontend

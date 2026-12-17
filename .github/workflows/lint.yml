@@ -1,10 +1,20 @@
-name: SkillSync Lint
+
+name: SkillSync Backend Lint
 
 on:
   push:
-    branches: [main, Devops]
+    branches:
+      - main
+      - devops
+
   pull_request:
-    branches: [main]
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   backend-lint:
@@ -12,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Node.js
@@ -22,7 +32,7 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
-      - name: Install Dependencies
+      - name: Install backend dependencies
         working-directory: backend
         run: npm ci
 

@@ -1,12 +1,16 @@
+
 name: SkillSync Security Scan
 
 on:
   push:
     branches:
       - main
+      - devops
+
   pull_request:
     branches:
       - main
+
   workflow_dispatch:
 
 permissions:

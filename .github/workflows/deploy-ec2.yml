@@ -4,7 +4,7 @@ name: SkillSync EC2 Deployment
 on:
   pull_request:
     branches:
-      - devops
+      - main
     types:
       - closed
 
@@ -20,53 +20,40 @@ concurrency:
 jobs:
   deploy:
     name: Deploy to AWS EC2
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.merged == true)
+
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.merged == true)
+
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure SSH - Diagnostic
+      - name: Configure SSH
         env:
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
           EC2_HOST: ${{ secrets.EC2_HOST }}
         run: |
           set -e
 
-          echo "STEP 1: Checking GitHub runner"
-          whoami
-          echo "HOME=$HOME"
-
-          echo "STEP 2: Checking secrets"
-
-          if [ -z "$EC2_SSH_KEY" ]; then
-            echo "ERROR: EC2_SSH_KEY is missing"
+          if [ -z "$EC2_SSH_KEY" ] || [ -z "$EC2_HOST" ]; then
+            echo "ERROR: EC2 secrets are missing"
             exit 1
           fi
 
-          if [ -z "$EC2_HOST" ]; then
-            echo "ERROR: EC2_HOST is missing"
-            exit 1
-          fi
-
-          echo "STEP 3: Creating SSH directory"
-          mkdir -pv "$HOME/.ssh"
+          mkdir -p "$HOME/.ssh"
           chmod 700 "$HOME/.ssh"
 
-          echo "STEP 4: Writing private key"
           printf '%s\n' "$EC2_SSH_KEY" > "$HOME/.ssh/skillsync-key.pem"
           chmod 600 "$HOME/.ssh/skillsync-key.pem"
 
-          echo "STEP 5: Validating private key"
           ssh-keygen -y -f "$HOME/.ssh/skillsync-key.pem" > /dev/null
 
-          echo "STEP 6: Scanning EC2 host"
-
-          if ! timeout 20s ssh-keyscan -T 10 -p 22 -H "$EC2_HOST" > "$HOME/.ssh/known_hosts" 2>/dev/null; then
-            echo "ERROR: Could not retrieve EC2 SSH host key"
-            exit 1
-          fi
+          ssh-keyscan -T 10 -p 22 -H "$EC2_HOST" \
+            > "$HOME/.ssh/known_hosts"
 
           test -s "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
@@ -79,6 +66,11 @@ jobs:
           EC2_USER: ${{ secrets.EC2_USER }}
         run: |
           set -e
+
+          if [ -z "$EC2_USER" ]; then
+            echo "ERROR: EC2_USER is missing"
+            exit 1
+          fi
 
           ssh -i "$HOME/.ssh/skillsync-key.pem" \
             -o StrictHostKeyChecking=yes \
@@ -105,8 +97,11 @@ jobs:
 
             cd "$PROJECT_DIR"
 
-            echo "Updating source code..."
-            git pull --ff-only origin devops
+            echo "Fetching latest main branch..."
+            git fetch origin main
+
+            git checkout main
+            git pull --ff-only origin main
 
             if [ ! -f backend/.env ]; then
               echo "ERROR: backend/.env is missing"
@@ -116,12 +111,13 @@ jobs:
             echo "Validating Docker Compose..."
             docker compose -f Devops/docker-compose.yaml config -q
 
-            echo "Building and deploying..."
+            echo "Building and deploying containers..."
             docker compose -f Devops/docker-compose.yaml up -d --build --remove-orphans
 
+            echo "Checking running containers..."
             docker compose -f Devops/docker-compose.yaml ps
 
-            echo "Deployment completed."
+            echo "Deployment completed successfully."
 
           EOF
 
@@ -129,5 +125,5 @@ jobs:
         if: success()
         run: |
           echo "SkillSync deployment completed successfully."
-          echo "Branch: devops"
+          echo "Branch: main"
           echo "Environment: Development"

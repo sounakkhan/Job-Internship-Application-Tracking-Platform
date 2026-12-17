@@ -2,13 +2,13 @@
 name: SkillSync EC2 Deployment
 
 on:
-  workflow_run:
-    workflows:
-      - Publish SkillSync Images
-    types:
-      - completed
+  pull_request:
     branches:
-      - main
+      - devops
+    types:
+      - closed
+
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,35 +21,32 @@ jobs:
   deploy:
     name: Deploy to AWS EC2
 
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_branch == 'main'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.merged == true)
 
     runs-on: ubuntu-latest
 
     steps:
-      - name: Validate Deployment Secrets
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Configure SSH - Diagnostic
         env:
-          EC2_HOST: ${{ secrets.EC2_HOST }}
-          EC2_USER: ${{ secrets.EC2_USER }}
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
         run: |
           set -e
 
-          test -n "$EC2_HOST" || {
-            echo "EC2_HOST is missing"
-            exit 1
-          }
+          echo "Checking GitHub runner..."
 
-          test -n "$EC2_USER" || {
-            echo "EC2_USER is missing"
+          if [ -z "$EC2_SSH_KEY" ]; then
+            echo "ERROR: EC2_SSH_KEY is missing"
             exit 1
-          }
+          fi
 
-          test -n "$EC2_SSH_KEY" || {
-            echo "EC2_SSH_KEY is missing"
+          if [ -z "$EC2_HOST" ]; then
+            echo "ERROR: EC2_HOST is missing"
             exit 1
-          }
+          fi
 
           mkdir -p "$HOME/.ssh"
           chmod 700 "$HOME/.ssh"
@@ -57,21 +54,29 @@ jobs:
           printf '%s\n' "$EC2_SSH_KEY" > "$HOME/.ssh/skillsync-key.pem"
           chmod 600 "$HOME/.ssh/skillsync-key.pem"
 
+          echo "Validating private key..."
           ssh-keygen -y -f "$HOME/.ssh/skillsync-key.pem" > /dev/null
 
-          ssh-keyscan -T 10 -H "$EC2_HOST" > "$HOME/.ssh/known_hosts"
+          echo "Scanning EC2 host..."
+          if ! timeout 20s ssh-keyscan -T 10 -p 22 -H "$EC2_HOST" > "$HOME/.ssh/known_hosts" 2>/dev/null; then
+            echo "ERROR: Could not retrieve EC2 SSH host key"
+            exit 1
+          fi
+
+          test -s "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
-      - name: Deploy SkillSync on EC2
+          echo "SSH configuration completed."
+
+      - name: Test EC2 SSH connection
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
-          IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -e
 
-          if ! [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Invalid image tag"
+          if [ -z "$EC2_USER" ]; then
+            echo "ERROR: EC2_USER is missing"
             exit 1
           fi
 
@@ -80,7 +85,19 @@ jobs:
             -o BatchMode=yes \
             -o ConnectTimeout=20 \
             "$EC2_USER@$EC2_HOST" \
-            "IMAGE_TAG='$IMAGE_TAG' bash -s" <<'EOF'
+            "echo 'EC2 SSH connection successful'; hostname"
+
+      - name: Deploy SkillSync on EC2
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          set -e
+
+          ssh -i "$HOME/.ssh/skillsync-key.pem" \
+            -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes \
+            "$EC2_USER@$EC2_HOST" << 'EOF'
 
             set -Eeuo pipefail
 
@@ -88,31 +105,24 @@ jobs:
 
             cd "$PROJECT_DIR"
 
-            echo "Checking disk space..."
-            df -h /
-
-            echo "Fetching main branch..."
-            git fetch origin main
-
-            echo "Checking out exact deployment commit..."
-            git checkout --detach "$IMAGE_TAG"
+            echo "Updating source code..."
+            git fetch origin devops
+            git checkout devops
+            git pull --ff-only origin devops
 
             if [ ! -f backend/.env ]; then
               echo "ERROR: backend/.env is missing"
               exit 1
             fi
 
+            echo "Checking available disk space..."
+            df -h /
+
             echo "Validating Docker Compose..."
-            SKILLSYNC_IMAGE_TAG="$IMAGE_TAG" \
-              docker compose -f Devops/docker-compose.yaml config -q
+            docker compose -f Devops/docker-compose.yaml config -q
 
-            echo "Pulling images from GHCR..."
-            SKILLSYNC_IMAGE_TAG="$IMAGE_TAG" \
-              docker compose -f Devops/docker-compose.yaml pull
-
-            echo "Starting SkillSync containers..."
-            SKILLSYNC_IMAGE_TAG="$IMAGE_TAG" \
-              docker compose -f Devops/docker-compose.yaml up -d --remove-orphans
+            echo "Building and deploying SkillSync..."
+            docker compose -f Devops/docker-compose.yaml up -d --build --remove-orphans
 
             echo "Checking running containers..."
             docker compose -f Devops/docker-compose.yaml ps
@@ -121,12 +131,9 @@ jobs:
 
           EOF
 
-      - name: Deployment Summary
+      - name: Deployment summary
         if: success()
-        env:
-          IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
         run: |
-          echo "SkillSync deployment successful."
-          echo "Branch: main"
-          echo "Image tag: $IMAGE_TAG"
-          echo "Environment: AWS EC2"
+          echo "SkillSync deployment completed successfully."
+          echo "Branch: devops"
+          echo "Environment: Development"

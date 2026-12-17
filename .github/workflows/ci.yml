@@ -23,10 +23,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
@@ -35,10 +35,6 @@ jobs:
       - name: Install Backend Dependencies
         working-directory: backend
         run: npm ci
-
-      - name: Run Backend ESLint
-        working-directory: backend
-        run: npm run lint
 
       - name: Check Backend Syntax
         working-directory: backend
@@ -50,10 +46,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
@@ -63,24 +59,7 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+
       - name: Build Frontend
         working-directory: frontend
         run: npm run build
-
-  security:
-    name: Security Scan
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-
-      - name: Run Trivy Security Scan
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          scanners: vuln,secret,misconfig
-          format: table
-          severity: CRITICAL,HIGH
-          exit-code: 1

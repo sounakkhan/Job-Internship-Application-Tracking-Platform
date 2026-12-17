@@ -8,7 +8,7 @@ on:
 
 permissions:
   contents: read
-
+  packages: write
 jobs:
   publish:
     name: Build and Publish to GHCR

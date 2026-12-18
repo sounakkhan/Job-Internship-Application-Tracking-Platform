@@ -30,6 +30,10 @@ function App() {
 
   return (
     <>
+    
+    <div style={{ background: '#111', color: '#fff', textAlign: 'center', fontSize: '12px', padding: '4px' }}>
+      CI/CD Test • Live v2
+    </div>
     <Navbar/>
     <Routes>
       <Route path="/" element={<HomeRedirect />} />

@@ -38,9 +38,9 @@ export default function Navbar() {
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
           {user?.role === 'Student' && (
             <>
-              <NavLink to="/jobs" className={navLinkClass}>
+              <NavLink to="/IT jobs" className={navLinkClass}>
                 <Briefcase className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                <span>Find Your IT Jobs</span>
+                <span>Find Jobs</span>
               </NavLink>
               <NavLink to="/student/dashboard" className={navLinkClass}>
                 <LayoutDashboard className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />

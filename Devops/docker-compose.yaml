@@ -1,6 +1,4 @@
-
-# SkillSync Application Docker Compose Configuration
-
+# Define all application services
 services:
 
   # MongoDB Database Service
@@ -13,10 +11,11 @@ services:
     volumes:
       - mongodb_data:/data/db
 
+    # Connect to application network
     networks:
       - skillsync-net
 
-    # Check MongoDB availability
+    # Check MongoDB availability before starting backend
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
@@ -25,7 +24,9 @@ services:
 
   # Node.js Backend Service
   backend:
-    image: ghcr.io/adhavswapna/skillsync-backend:${SKILLSYNC_IMAGE_TAG:-latest}
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
 
     container_name: skillsync-backend
     restart: unless-stopped
@@ -35,7 +36,7 @@ services:
 
     # Load backend environment variables
     env_file:
-      - ../backend/.env
+      -   ../backend/.env
 
     environment:
       NODE_ENV: production
@@ -46,7 +47,7 @@ services:
     volumes:
       - uploads_data:/app/uploads
 
-    # Start backend after MongoDB is healthy
+    # Start backend only after MongoDB is healthy
     depends_on:
       mongodb:
         condition: service_healthy
@@ -54,7 +55,7 @@ services:
     networks:
       - skillsync-net
 
-    # Backend health check
+
     healthcheck:
       test:
         - CMD
@@ -68,12 +69,17 @@ services:
 
   # React Frontend Service
   frontend:
-    image: ghcr.io/adhavswapna/skillsync-frontend:${SKILLSYNC_IMAGE_TAG:-latest}
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+
+      args:
+        VITE_API_URL: http://32.236.201.220:5000/api
 
     container_name: skillsync-frontend
     restart: unless-stopped
 
-    # Expose frontend through port 5173
+    # Expose frontend through port 80
     ports:
       - "5173:80"
 
@@ -84,12 +90,16 @@ services:
     networks:
       - skillsync-net
 
-# Persistent Storage
+# Define persistent storage volumes
 volumes:
   mongodb_data:
   uploads_data:
 
-# Application Network
+# Define application network
 networks:
   skillsync-net:
     driver: bridge
+
+
+#docker compose -f docker-compose.yaml build
+#docker compose -f docker-compose.yaml up -d

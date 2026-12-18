@@ -1,3 +1,4 @@
+
 name: SkillSync EC2 Deployment
 
 on:
@@ -21,7 +22,6 @@ jobs:
     name: Deploy to AWS EC2
     runs-on: ubuntu-latest
 
-    # Deploy only after successful image publishing on main
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_branch == 'main'
@@ -97,6 +97,9 @@ jobs:
 
             cd "$PROJECT_DIR"
 
+            # Make image tag available to every Docker Compose command
+            export SKILLSYNC_IMAGE_TAG="$DEPLOY_SHA"
+
             echo "======================================"
             echo "Starting SkillSync EC2 Deployment"
             echo "Commit: $DEPLOY_SHA"
@@ -105,10 +108,10 @@ jobs:
             # Fetch latest main branch history
             git fetch origin main
 
-            # Verify the exact deployment commit exists
+            # Verify deployment commit
             git cat-file -e "$DEPLOY_SHA^{commit}"
 
-            # Checkout exact deployment commit without resetting main
+            # Checkout exact deployment commit
             git checkout --detach "$DEPLOY_SHA"
 
             # Verify backend environment file
@@ -133,22 +136,15 @@ jobs:
 
             # Validate Docker Compose configuration
             echo "Validating Docker Compose..."
+            docker compose -f "$COMPOSE_FILE" config -q
 
-            SKILLSYNC_IMAGE_TAG="$DEPLOY_SHA" \
-              docker compose -f "$COMPOSE_FILE" config -q
-
-            # Pull backend and frontend images
+            # Pull application images
             echo "Pulling application images..."
+            docker compose -f "$COMPOSE_FILE" pull backend frontend
 
-            SKILLSYNC_IMAGE_TAG="$DEPLOY_SHA" \
-              docker compose -f "$COMPOSE_FILE" pull backend frontend
-
-            # Start or update application services
-            # Existing MongoDB volume is preserved
+            # Start or update containers
             echo "Starting SkillSync containers..."
-
-            SKILLSYNC_IMAGE_TAG="$DEPLOY_SHA" \
-              docker compose -f "$COMPOSE_FILE" up -d --no-build --remove-orphans
+            docker compose -f "$COMPOSE_FILE" up -d --no-build --remove-orphans
 
             # Display container status
             docker compose -f "$COMPOSE_FILE" ps -a

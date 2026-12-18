@@ -1,62 +1,39 @@
 
-# Define all application services
 services:
 
-  # MongoDB Database Service
   mongodb:
     image: mongo:8.0
     container_name: skillsync-mongodb
     restart: unless-stopped
-
-    # Persist MongoDB data
     volumes:
       - mongodb_data:/data/db
-
-    # Connect to application network
     networks:
       - skillsync-net
-
-    # Check MongoDB availability
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # Node.js Backend Service
   backend:
-    build:
-      context: ../backend
-      dockerfile: Dockerfile
-
+    image: ghcr.io/adhavswapna/skillsync-backend:${SKILLSYNC_IMAGE_TAG:?SKILLSYNC_IMAGE_TAG is required}
     container_name: skillsync-backend
     restart: unless-stopped
-
     ports:
       - "5000:5000"
-
-    # Load backend environment variables
     env_file:
       - ../backend/.env
-
     environment:
       NODE_ENV: production
       PORT: 5000
       UPLOAD_DIR: /app/uploads
-
-    # Persist uploaded files
     volumes:
       - uploads_data:/app/uploads
-
-    # Start backend only after MongoDB is healthy
     depends_on:
       mongodb:
         condition: service_healthy
-
     networks:
       - skillsync-net
-
-    # Backend health check
     healthcheck:
       test:
         - CMD
@@ -68,32 +45,21 @@ services:
       retries: 3
       start_period: 30s
 
-  # React Frontend Service
   frontend:
-    build:
-      context: ../frontend
-      dockerfile: Dockerfile
-
+    image: ghcr.io/adhavswapna/skillsync-frontend:${SKILLSYNC_IMAGE_TAG:?SKILLSYNC_IMAGE_TAG is required}
     container_name: skillsync-frontend
     restart: unless-stopped
-
-    # Expose frontend through port 80
     ports:
       - "5173:80"
-
-    # Start after backend container starts
     depends_on:
       - backend
-
     networks:
       - skillsync-net
 
-# Define persistent storage volumes
 volumes:
   mongodb_data:
   uploads_data:
 
-# Define application network
 networks:
   skillsync-net:
     driver: bridge

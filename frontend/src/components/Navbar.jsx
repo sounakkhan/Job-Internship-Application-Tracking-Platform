@@ -40,7 +40,7 @@ export default function Navbar() {
             <>
               <NavLink to="/jobs" className={navLinkClass}>
                 <Briefcase className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                <span>Find IT Jobs</span>
+                <span>Find Your IT Jobs</span>
               </NavLink>
               <NavLink to="/student/dashboard" className={navLinkClass}>
                 <LayoutDashboard className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />

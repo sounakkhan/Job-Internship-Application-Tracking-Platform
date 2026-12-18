@@ -22,7 +22,7 @@ jobs:
     name: Deploy to AWS EC2
     runs-on: ubuntu-latest
 
-    # Deploy only when image publishing succeeds on main
+    # Deploy only after successful image publishing on main
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_branch == 'main'
@@ -63,6 +63,11 @@ jobs:
         run: |
           set -euo pipefail
 
+          if [ -z "$EC2_USER" ]; then
+            echo "ERROR: EC2_USER secret is missing."
+            exit 1
+          fi
+
           ssh -i "$HOME/.ssh/skillsync-key.pem" \
             -o StrictHostKeyChecking=yes \
             -o BatchMode=yes \
@@ -75,6 +80,7 @@ jobs:
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
+          DEPLOY_SHA: ${{ env.DEPLOY_SHA }}
         run: |
           set -euo pipefail
 
@@ -95,7 +101,7 @@ jobs:
             echo "Commit: $DEPLOY_SHA"
             echo "======================================"
 
-            # Fetch latest main branch
+            # Fetch main branch
             git fetch origin main
 
             # Checkout exact commit published to GHCR
@@ -110,20 +116,48 @@ jobs:
             # Check available disk space
             df -h /
 
+            AVAILABLE_KB=$(df -Pk / | awk 'NR==2 {print $4}')
+
+            # Require at least 700 MB free before pulling images
+            if [ "$AVAILABLE_KB" -lt 716800 ]; then
+              echo "ERROR: Less than 700 MB disk space available."
+              echo "Deployment stopped to protect the running application."
+              exit 1
+            fi
+
             # Validate Docker Compose configuration
             SKILLSYNC_IMAGE_TAG="$DEPLOY_SHA" \
               docker compose -f Devops/docker-compose.yaml config -q
 
-            # Pull published images from GHCR
+            # Pull ONLY application images
+            # MongoDB image is not pulled again
             SKILLSYNC_IMAGE_TAG="$DEPLOY_SHA" \
-              docker compose -f Devops/docker-compose.yaml pull
+              docker compose -f Devops/docker-compose.yaml pull backend frontend
 
-            # Start/update containers without rebuilding images
+            # Update application containers without rebuilding
             SKILLSYNC_IMAGE_TAG="$DEPLOY_SHA" \
               docker compose -f Devops/docker-compose.yaml up -d --remove-orphans
 
             # Display container status
             docker compose -f Devops/docker-compose.yaml ps
+
+            # Verify backend health
+            echo "Checking backend health..."
+
+            for attempt in $(seq 1 12); do
+              if curl -fsS http://localhost:5000/api/health >/dev/null; then
+                echo "Backend health check passed."
+                break
+              fi
+
+              if [ "$attempt" -eq 12 ]; then
+                echo "ERROR: Backend health check failed."
+                docker compose -f Devops/docker-compose.yaml logs --tail=100 backend
+                exit 1
+              fi
+
+              sleep 5
+            done
 
             echo "======================================"
             echo "SkillSync Deployment Completed"

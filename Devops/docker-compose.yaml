@@ -1,3 +1,4 @@
+
 # Define all application services
 services:
 
@@ -15,7 +16,7 @@ services:
     networks:
       - skillsync-net
 
-    # Check MongoDB availability before starting backend
+    # Check MongoDB availability
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
@@ -36,7 +37,7 @@ services:
 
     # Load backend environment variables
     env_file:
-      -   ../backend/.env
+      - ../backend/.env
 
     environment:
       NODE_ENV: production
@@ -55,7 +56,7 @@ services:
     networks:
       - skillsync-net
 
-
+    # Backend health check
     healthcheck:
       test:
         - CMD
@@ -72,9 +73,6 @@ services:
     build:
       context: ../frontend
       dockerfile: Dockerfile
-
-      args:
-        VITE_API_URL: http://32.236.201.220:5000/api
 
     container_name: skillsync-frontend
     restart: unless-stopped
@@ -99,7 +97,3 @@ volumes:
 networks:
   skillsync-net:
     driver: bridge
-
-
-#docker compose -f docker-compose.yaml build
-#docker compose -f docker-compose.yaml up -d

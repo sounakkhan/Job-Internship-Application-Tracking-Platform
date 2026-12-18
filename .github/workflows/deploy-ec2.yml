@@ -1,4 +1,3 @@
-
 name: SkillSync EC2 Deployment
 
 on:
@@ -31,6 +30,7 @@ jobs:
       DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
 
     steps:
+
       # Step 1: Configure SSH
       - name: Configure SSH
         env:
@@ -93,6 +93,7 @@ jobs:
             set -Eeuo pipefail
 
             PROJECT_DIR="$HOME/Job-Internship-Application-Tracking-Platform"
+            COMPOSE_FILE="Devops/docker-compose.yaml"
 
             cd "$PROJECT_DIR"
 
@@ -101,11 +102,14 @@ jobs:
             echo "Commit: $DEPLOY_SHA"
             echo "======================================"
 
-            # Fetch main branch
+            # Fetch latest main branch history
             git fetch origin main
 
-            # Checkout exact commit published to GHCR
-            git checkout -B main "$DEPLOY_SHA"
+            # Verify the exact deployment commit exists
+            git cat-file -e "$DEPLOY_SHA^{commit}"
+
+            # Checkout exact deployment commit without resetting main
+            git checkout --detach "$DEPLOY_SHA"
 
             # Verify backend environment file
             if [ ! -f backend/.env ]; then
@@ -113,33 +117,61 @@ jobs:
               exit 1
             fi
 
-            # Check available disk space
+            # Check disk space
+            echo "Checking disk space..."
             df -h /
 
             AVAILABLE_KB=$(df -Pk / | awk 'NR==2 {print $4}')
 
-            # Require at least 700 MB free before pulling images
             if [ "$AVAILABLE_KB" -lt 716800 ]; then
               echo "ERROR: Less than 700 MB disk space available."
-              echo "Deployment stopped to protect the running application."
               exit 1
             fi
 
+            # Check available inodes
+            df -i /
+
             # Validate Docker Compose configuration
-            SKILLSYNC_IMAGE_TAG="$DEPLOY_SHA" \
-              docker compose -f Devops/docker-compose.yaml config -q
+            echo "Validating Docker Compose..."
 
-            # Pull ONLY application images
-            # MongoDB image is not pulled again
             SKILLSYNC_IMAGE_TAG="$DEPLOY_SHA" \
-              docker compose -f Devops/docker-compose.yaml pull backend frontend
+              docker compose -f "$COMPOSE_FILE" config -q
 
-            # Update application containers without rebuilding
+            # Pull backend and frontend images
+            echo "Pulling application images..."
+
             SKILLSYNC_IMAGE_TAG="$DEPLOY_SHA" \
-              docker compose -f Devops/docker-compose.yaml up -d --remove-orphans
+              docker compose -f "$COMPOSE_FILE" pull backend frontend
+
+            # Start or update application services
+            # Existing MongoDB volume is preserved
+            echo "Starting SkillSync containers..."
+
+            SKILLSYNC_IMAGE_TAG="$DEPLOY_SHA" \
+              docker compose -f "$COMPOSE_FILE" up -d --no-build --remove-orphans
 
             # Display container status
-            docker compose -f Devops/docker-compose.yaml ps
+            docker compose -f "$COMPOSE_FILE" ps -a
+
+            # Verify MongoDB health
+            echo "Checking MongoDB..."
+
+            for attempt in $(seq 1 12); do
+              if docker inspect \
+                --format='{{.State.Health.Status}}' \
+                skillsync-mongodb 2>/dev/null | grep -q healthy; then
+                echo "MongoDB health check passed."
+                break
+              fi
+
+              if [ "$attempt" -eq 12 ]; then
+                echo "ERROR: MongoDB health check failed."
+                docker compose -f "$COMPOSE_FILE" logs --tail=100 mongodb
+                exit 1
+              fi
+
+              sleep 5
+            done
 
             # Verify backend health
             echo "Checking backend health..."
@@ -152,12 +184,23 @@ jobs:
 
               if [ "$attempt" -eq 12 ]; then
                 echo "ERROR: Backend health check failed."
-                docker compose -f Devops/docker-compose.yaml logs --tail=100 backend
+                docker compose -f "$COMPOSE_FILE" logs --tail=100 backend
                 exit 1
               fi
 
               sleep 5
             done
+
+            # Verify frontend availability
+            echo "Checking frontend..."
+
+            if ! curl -fsS http://localhost:5173/ >/dev/null; then
+              echo "ERROR: Frontend health check failed."
+              docker compose -f "$COMPOSE_FILE" logs --tail=100 frontend
+              exit 1
+            fi
+
+            echo "Frontend health check passed."
 
             echo "======================================"
             echo "SkillSync Deployment Completed"

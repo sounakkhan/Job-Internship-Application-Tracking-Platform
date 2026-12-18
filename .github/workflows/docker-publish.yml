@@ -2,7 +2,11 @@
 name: Publish SkillSync Images
 
 on:
-  push:
+  workflow_run:
+    workflows:
+      - SkillSync CI Pipeline
+    types:
+      - completed
     branches:
       - main
 
@@ -21,16 +25,30 @@ jobs:
     name: Build and Publish to GHCR
     runs-on: ubuntu-latest
 
+    # Publish only after successful CI on main.
+    # Manual publishing is allowed only from main.
+    if: >-
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
+
+    env:
+      IMAGE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
     steps:
-      # Checkout source code
+      # Step 1: Checkout the exact commit validated by CI
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.IMAGE_SHA }}
 
-      # Configure Docker Buildx
+      # Step 2: Configure Docker Buildx
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      # Login to GitHub Container Registry
+      # Step 3: Login to GitHub Container Registry
       - name: Login to GHCR
         uses: docker/login-action@v3
         with:
@@ -38,7 +56,7 @@ jobs:
           username: ${{ secrets.GHCR_USERNAME }}
           password: ${{ secrets.GHCR_TOKEN }}
 
-      # Build and publish backend image
+      # Step 4: Build and publish backend image
       - name: Build and push backend
         uses: docker/build-push-action@v6
         with:
@@ -46,9 +64,9 @@ jobs:
           push: true
           tags: |
             ghcr.io/adhavswapna/skillsync-backend:latest
-            ghcr.io/adhavswapna/skillsync-backend:${{ github.sha }}
+            ghcr.io/adhavswapna/skillsync-backend:${{ env.IMAGE_SHA }}
 
-      # Build and publish frontend image
+      # Step 5: Build and publish frontend image
       - name: Build and push frontend
         uses: docker/build-push-action@v6
         with:
@@ -56,11 +74,13 @@ jobs:
           push: true
           tags: |
             ghcr.io/adhavswapna/skillsync-frontend:latest
-            ghcr.io/adhavswapna/skillsync-frontend:${{ github.sha }}
+            ghcr.io/adhavswapna/skillsync-frontend:${{ env.IMAGE_SHA }}
 
+      # Step 6: Publishing Summary
       - name: Publishing Summary
         run: |
           echo "SkillSync images published successfully."
-          echo "Backend: ghcr.io/adhavswapna/skillsync-backend:${GITHUB_SHA}"
-          echo "Frontend: ghcr.io/adhavswapna/skillsync-frontend:${GITHUB_SHA}"
+          echo "Commit: ${IMAGE_SHA}"
+          echo "Backend: ghcr.io/adhavswapna/skillsync-backend:${IMAGE_SHA}"
+          echo "Frontend: ghcr.io/adhavswapna/skillsync-frontend:${IMAGE_SHA}"
 

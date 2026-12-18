@@ -2,7 +2,6 @@
 name: SkillSync EC2 Deployment
 
 on:
-  # Start only after the image publishing workflow completes
   workflow_run:
     workflows:
       - Publish SkillSync Images
@@ -10,9 +9,6 @@ on:
       - completed
     branches:
       - main
-
-  # Allow manual deployment
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -26,25 +22,25 @@ jobs:
     name: Deploy to AWS EC2
     runs-on: ubuntu-latest
 
-    # Do not deploy if image publishing failed
+    # Deploy only after successful image publishing on main
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main'
 
     env:
-      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
 
     steps:
-      # Configure SSH
+      # Step 1: Configure SSH
       - name: Configure SSH
         env:
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
           EC2_HOST: ${{ secrets.EC2_HOST }}
         run: |
-          set -e
+          set -euo pipefail
 
           if [ -z "$EC2_SSH_KEY" ] || [ -z "$EC2_HOST" ]; then
-            echo "ERROR: EC2 secrets are missing"
+            echo "ERROR: EC2 SSH secrets are missing."
             exit 1
           fi
 
@@ -56,16 +52,21 @@ jobs:
 
           ssh-keygen -y -f "$HOME/.ssh/skillsync-key.pem" > /dev/null
 
-          ssh-keyscan -T 10 -H "$EC2_HOST" > "$HOME/.ssh/known_hosts"
+          ssh-keyscan -T 10 -H "$EC2_HOST" >> "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
-      # Test SSH connection
+      # Step 2: Test EC2 SSH connection
       - name: Test EC2 SSH Connection
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
         run: |
-          set -e
+          set -euo pipefail
+
+          if [ -z "$EC2_USER" ]; then
+            echo "ERROR: EC2_USER secret is missing."
+            exit 1
+          fi
 
           ssh -i "$HOME/.ssh/skillsync-key.pem" \
             -o StrictHostKeyChecking=yes \
@@ -74,14 +75,14 @@ jobs:
             "$EC2_USER@$EC2_HOST" \
             "echo 'EC2 SSH connection successful'; hostname"
 
-      # Deploy application
+      # Step 3: Deploy application on EC2
       - name: Deploy SkillSync on EC2
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
           DEPLOY_SHA: ${{ env.DEPLOY_SHA }}
         run: |
-          set -e
+          set -euo pipefail
 
           ssh -i "$HOME/.ssh/skillsync-key.pem" \
             -o StrictHostKeyChecking=yes \
@@ -95,56 +96,77 @@ jobs:
 
             cd "$PROJECT_DIR"
 
-            echo "=================================="
-            echo "Starting SkillSync deployment"
+            echo "======================================"
+            echo "Starting SkillSync EC2 Deployment"
             echo "Commit: $DEPLOY_SHA"
-            echo "=================================="
+            echo "======================================"
 
-            # Fetch latest repository information
+            # Fetch main branch
             git fetch origin main
 
-            # Checkout the exact commit whose images were published
+            # Checkout exact commit published to GHCR
             git checkout -B main "$DEPLOY_SHA"
 
-            # Verify backend environment exists
+            # Verify backend environment file
             if [ ! -f backend/.env ]; then
-              echo "ERROR: backend/.env is missing"
+              echo "ERROR: backend/.env is missing."
               exit 1
             fi
 
-            # Check disk space
-            echo "Checking disk space..."
+            # Check available disk space
             df -h /
 
-            # Validate Docker Compose
-            echo "Validating Docker Compose..."
+            AVAILABLE_KB=$(df -Pk / | awk 'NR==2 {print $4}')
+
+            # Require at least 700 MB free before pulling images
+            if [ "$AVAILABLE_KB" -lt 716800 ]; then
+              echo "ERROR: Less than 700 MB disk space available."
+              echo "Deployment stopped to protect the running application."
+              exit 1
+            fi
+
+            # Validate Docker Compose configuration
             SKILLSYNC_IMAGE_TAG="$DEPLOY_SHA" \
               docker compose -f Devops/docker-compose.yaml config -q
 
-            # Pull published images from GHCR
-            echo "Pulling backend and frontend images..."
-
+            # Pull ONLY application images
+            # MongoDB image is not pulled again
             SKILLSYNC_IMAGE_TAG="$DEPLOY_SHA" \
-              docker compose -f Devops/docker-compose.yaml pull
+              docker compose -f Devops/docker-compose.yaml pull backend frontend
 
-            # Start or update containers without building locally
-            echo "Deploying SkillSync..."
-
+            # Update application containers without rebuilding
             SKILLSYNC_IMAGE_TAG="$DEPLOY_SHA" \
               docker compose -f Devops/docker-compose.yaml up -d --remove-orphans
 
-            # Display running containers
-            echo "Checking running containers..."
-
+            # Display container status
             docker compose -f Devops/docker-compose.yaml ps
 
-            echo "=================================="
-            echo "SkillSync deployment completed!"
-            echo "=================================="
+            # Verify backend health
+            echo "Checking backend health..."
+
+            for attempt in $(seq 1 12); do
+              if curl -fsS http://localhost:5000/api/health >/dev/null; then
+                echo "Backend health check passed."
+                break
+              fi
+
+              if [ "$attempt" -eq 12 ]; then
+                echo "ERROR: Backend health check failed."
+                docker compose -f Devops/docker-compose.yaml logs --tail=100 backend
+                exit 1
+              fi
+
+              sleep 5
+            done
+
+            echo "======================================"
+            echo "SkillSync Deployment Completed"
+            echo "Commit: $DEPLOY_SHA"
+            echo "======================================"
 
           EOF
 
-      # Deployment summary
+      # Step 4: Deployment summary
       - name: Deployment Summary
         if: success()
         run: |

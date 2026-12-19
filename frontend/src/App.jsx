@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from "react-router-dom"
+import { Navigate, Route, Routes, useLocation } from "react-router-dom"
 import { useAuth } from "./context/AuthContext"
 import Navbar from "./components/Navbar"
 import PublicOnlyRoute from "./components/PublicOnlyRoute"
@@ -9,6 +9,7 @@ import JobBoard from "./pages/JobBoard"
 import StudentDashboard from "./pages/StudentDashboard"
 import RecruiterDashBoard from "./pages/RecruiterDashboard"
 import AdminDashboard from "./pages/AdminDashboard"
+import Landing from "./pages/Landing"
 
 function HomeRedirect() {
   const { user } = useAuth();
@@ -16,6 +17,12 @@ function HomeRedirect() {
   if (user?.role === 'Recruiter') return <Navigate to="/recruiter/dashboard" replace />;
   if (user?.role === 'Student') return <Navigate to="/jobs" replace />;
   return <Navigate to="/login" replace />;
+}
+
+function HomePage() {
+  const { user } = useAuth();
+  if (!user) return <Landing />;
+  return <HomeRedirect />;
 }
 
 function DashboardRedirect() {
@@ -26,13 +33,14 @@ function DashboardRedirect() {
 }
 
 function App() {
-  
+  const location = useLocation();
 
   return (
     <>
     <Navbar/>
+    <main key={location.pathname} className="page-enter">
     <Routes>
-      <Route path="/" element={<HomeRedirect />} />
+      <Route path="/" element={<HomePage />} />
       <Route
         path="/dashboard"
         element={
@@ -99,6 +107,7 @@ function App() {
           }
         />
     </Routes>
+    </main>
     </>
   )
 }

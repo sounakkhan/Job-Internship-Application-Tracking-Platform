@@ -123,13 +123,8 @@ export default function Navbar() {
         <div className="flex items-center gap-2 sm:gap-3">
           {user?.role === "Student" && (
             <>
-<<<<<<< HEAD
-              <NavLink to="/IT jobs" className={navLinkClass}>
-                <Briefcase className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-=======
               <NavLink to="/jobs" className={navLinkClass}>
                 <Briefcase className="w-4 h-4" />
->>>>>>> b08dcb3 (new frontend)
                 <span>Find Jobs</span>
               </NavLink>
               <NavLink to="/student/dashboard" className={navLinkClass}>

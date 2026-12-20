@@ -1,23 +1,3 @@
-<<<<<<< HEAD
-
-import { useEffect, useState } from "react";
-import axiosClient from "../api/axiosClient";
-import { withdrawApplication } from "../api/applicationApi";
-import { useAuth } from "../context/AuthContext";
-import ConfirmDangerModal from "../components/ConfirmDangerModal";
-import { FileUp, CheckCircle2, Clock, Award, UserCog } from 'lucide-react';
-
-export default function StudentDashboard() {
-  const { user } = useAuth();
-
-  const [profile, setProfile] = useState({
-    skills: '',
-    education: '',
-    phone: '',
-    resumePath: ''
-  });
-
-=======
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
@@ -54,7 +34,6 @@ export default function StudentDashboard() {
   const [stageFilter, setStageFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [profile, setProfile] = useState({ skills: '', education: '', phone: '', resumePath: '' });
->>>>>>> b08dcb3 (new frontend)
   const [applications, setApplications] = useState([]);
   const [confirmModal, setConfirmModal] = useState(null);
   const [withdrawingApplicationId, setWithdrawingApplicationId] = useState(null);
@@ -107,11 +86,7 @@ export default function StudentDashboard() {
 
   const handleProfileSave = async (e) => {
     e.preventDefault();
-<<<<<<< HEAD
-
-=======
     setSavingProfile(true);
->>>>>>> b08dcb3 (new frontend)
     try {
       const payload = {
         ...profile,
@@ -132,25 +107,14 @@ export default function StudentDashboard() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setSuccessMessage('');
-<<<<<<< HEAD
-      setErrorMessage(
-        err.response?.data?.message || 'Failed to update profile.'
-      );
-=======
       setErrorMessage(err.response?.data?.message || 'Failed to update profile.');
     } finally {
       setSavingProfile(false);
->>>>>>> b08dcb3 (new frontend)
     }
   };
 
   const handleResumeChange = (e) => {
-<<<<<<< HEAD
-    const file = e.target.files[0];
-
-=======
     const file = e.target.files?.[0];
->>>>>>> b08dcb3 (new frontend)
     if (!file) return;
 
     const allowedTypes = [
@@ -180,11 +144,7 @@ export default function StudentDashboard() {
     e.preventDefault();
 
     if (!resumeFile) return;
-<<<<<<< HEAD
-
-=======
     setUploadingResume(true);
->>>>>>> b08dcb3 (new frontend)
     const formData = new FormData();
     formData.append('resume', resumeFile);
 
@@ -194,54 +154,23 @@ export default function StudentDashboard() {
           'Content-Type': 'multipart/form-data',
         },
       });
-<<<<<<< HEAD
-
-      setProfile((prev) => ({
-        ...prev,
-        resumePath: data.resumePath
-      }));
-
-=======
       setProfile((prev) => ({ ...prev, resumePath: data.resumePath }));
       setResumeFile(null);
->>>>>>> b08dcb3 (new frontend)
       setErrorMessage('');
       setSuccessMessage('Resume uploaded successfully!');
 
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setSuccessMessage('');
-<<<<<<< HEAD
-      setErrorMessage(
-        err.response?.data?.message || 'Resume upload failed.'
-      );
-=======
       setErrorMessage(err.response?.data?.message || 'Resume upload failed.');
     } finally {
       setUploadingResume(false);
->>>>>>> b08dcb3 (new frontend)
     }
   };
 
   const handleViewResume = async () => {
     try {
       const filename = profile.resumePath.split('/').pop();
-<<<<<<< HEAD
-
-      const response = await axiosClient.get(
-        `/resume/${encodeURIComponent(filename)}`,
-        {
-          responseType: 'blob',
-        }
-      );
-
-      const fileURL = window.URL.createObjectURL(
-        new Blob([response.data], {
-          type: response.headers['content-type'],
-        })
-      );
-
-=======
       const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
       const response = await axios.get(`${apiUrl}/resume/${encodeURIComponent(filename)}`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -250,7 +179,6 @@ export default function StudentDashboard() {
       const fileURL = window.URL.createObjectURL(
         new Blob([response.data], { type: response.headers['content-type'] })
       );
->>>>>>> b08dcb3 (new frontend)
       window.open(fileURL, '_blank');
 
       window.setTimeout(() => {
@@ -291,34 +219,6 @@ export default function StudentDashboard() {
     }
   };
 
-<<<<<<< HEAD
-  const statusBadge = (status) => {
-    const colors = {
-      Applied: 'bg-sky-100/90 text-sky-800 border-sky-200',
-      Shortlisted: 'bg-amber-100/90 text-amber-800 border-amber-200',
-      Selected: 'bg-emerald-100/90 text-emerald-800 border-emerald-200',
-      Rejected: 'bg-rose-100/90 text-rose-700 border-rose-200',
-    };
-
-    return colors[status] || 'bg-indigo-100/90 text-indigo-800 border-indigo-200';
-  };
-
-  const shortlistedCount = applications.filter(
-    (app) => app.status === 'Shortlisted'
-  ).length;
-
-  const selectedCount = applications.filter(
-    (app) => app.status === 'Selected'
-  ).length;
-
-  return (
-    <>
-      <div className="min-h-screen bg-gradient-to-br from-[#f6f7ff] via-[#f7fbff] to-[#fdf8f0]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-=======
   const shortlistedCount = applications.filter((app) => app.status === 'Shortlisted').length;
   const selectedCount = applications.filter((app) => app.status === 'Selected').length;
   const rejectedCount = applications.filter((app) => app.status === 'Rejected').length;
@@ -421,68 +321,15 @@ export default function StudentDashboard() {
         <main className="relative z-10 flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6">
           {/* Header + Actions */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
->>>>>>> b08dcb3 (new frontend)
             <div>
               <h1 className="text-2xl font-bold text-white">
                 Welcome back, {user?.name || 'Student'}
               </h1>
-<<<<<<< HEAD
-
-              <p className="text-sm text-slate-500">
-=======
               <p className="text-sm text-stone-400">
->>>>>>> b08dcb3 (new frontend)
                 Manage your unified profile, resume, and application pipeline.
               </p>
             </div>
 
-<<<<<<< HEAD
-          {/* Stat Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-
-            <div className="bg-gradient-to-br from-indigo-50/90 via-white to-indigo-100/60 p-5 rounded-2xl border border-indigo-200/70 shadow-xs flex items-center gap-4">
-              <div className="w-11 h-11 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center ring-1 ring-indigo-200/70">
-                <Clock className="w-5 h-5" />
-              </div>
-
-              <div>
-                <p className="text-xs font-medium text-indigo-700/80">
-                  Total Applied
-                </p>
-                <p className="text-2xl font-bold text-slate-900">
-                  {applications.length}
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-gradient-to-br from-amber-50/90 via-white to-orange-100/60 p-5 rounded-2xl border border-amber-200/80 shadow-xs flex items-center gap-4">
-              <div className="w-11 h-11 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center ring-1 ring-amber-200/70">
-                <CheckCircle2 className="w-5 h-5" />
-              </div>
-
-              <div>
-                <p className="text-xs font-medium text-amber-800/80">
-                  Shortlisted
-                </p>
-                <p className="text-2xl font-bold text-slate-900">
-                  {shortlistedCount}
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-gradient-to-br from-emerald-50/90 via-white to-teal-100/60 p-5 rounded-2xl border border-emerald-200/80 shadow-xs flex items-center gap-4">
-              <div className="w-11 h-11 rounded-xl bg-emerald-100/90 text-emerald-600 flex items-center justify-center ring-1 ring-emerald-200/70">
-                <Award className="w-5 h-5" />
-              </div>
-
-              <div>
-                <p className="text-xs font-medium text-emerald-800/80">
-                  Offers / Selected
-                </p>
-                <p className="text-2xl font-bold text-slate-900">
-                  {selectedCount}
-                </p>
-=======
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="text-xs font-semibold px-3 py-1.5 rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/30">
                 {applications.length} Active Applications
@@ -496,7 +343,6 @@ export default function StudentDashboard() {
                   placeholder="Search role or location..."
                   className="pl-9 pr-3 py-2 text-sm bg-[#171412] text-stone-100 placeholder:text-stone-500 border border-stone-800 rounded-xl focus:outline-none focus:border-orange-500 w-52"
                 />
->>>>>>> b08dcb3 (new frontend)
               </div>
               <Link
                 to="/jobs"
@@ -509,9 +355,6 @@ export default function StudentDashboard() {
 
           </div>
 
-<<<<<<< HEAD
-          {/* Messages */}
-=======
           {/* Mobile Section Pills */}
           <div className="flex md:hidden gap-2 overflow-x-auto pb-1">
             {[
@@ -524,7 +367,7 @@ export default function StudentDashboard() {
                 type="button"
                 onClick={() => setActiveNav(tab.id)}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap ${
-                  activeNav === tab
+                  activeNav === tab.id
                     ? 'bg-orange-500 text-stone-950'
                     : 'bg-[#171412] text-stone-300 border border-stone-800'
                 }`}
@@ -535,7 +378,6 @@ export default function StudentDashboard() {
           </div>
 
           {/* Alerts */}
->>>>>>> b08dcb3 (new frontend)
           {successMessage && (
             <div
               role="status"
@@ -563,12 +405,6 @@ export default function StudentDashboard() {
             </div>
           )}
 
-<<<<<<< HEAD
-          {/* Profile and Resume */}
-          <div className="grid lg:grid-cols-2 gap-6">
-
-            {/* Candidate Profile */}
-=======
           {/* Candidate Summary + Hero Stat Cards */}
           <div className="grid grid-cols-1 xl:grid-cols-[1.15fr_2fr] gap-4">
             <div className="bg-[#171412] border border-stone-800 rounded-2xl p-4 flex items-center gap-3.5 min-w-0">
@@ -750,27 +586,13 @@ export default function StudentDashboard() {
 
           {/* Profile Tab */}
           {activeNav === 'profile' && (
->>>>>>> b08dcb3 (new frontend)
             <form
               onSubmit={handleProfileSave}
               className="max-w-2xl bg-[#171412] p-6 rounded-2xl border border-stone-800 space-y-4"
             >
-<<<<<<< HEAD
-              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400" />
-
-              <div className="flex items-center gap-2.5 text-slate-900 font-semibold pt-0.5">
-                <div className="w-9 h-9 rounded-xl bg-indigo-100/90 text-indigo-600 flex items-center justify-center ring-1 ring-indigo-200/80">
-                  <UserCog className="w-5 h-5" />
-                </div>
-
-                <h2 className="text-base tracking-tight">
-                  Candidate Profile
-                </h2>
-=======
               <div className="flex items-center gap-2 text-white font-semibold">
                 <UserCog className="w-5 h-5 text-orange-400" />
                 <h2>Candidate Profile</h2>
->>>>>>> b08dcb3 (new frontend)
               </div>
 
               <div>
@@ -791,14 +613,7 @@ export default function StudentDashboard() {
 
               <div className="grid sm:grid-cols-2 gap-3">
                 <div>
-<<<<<<< HEAD
-                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                    Education
-                  </label>
-
-=======
                   <label className="block text-xs font-medium text-stone-400 mb-1">Education</label>
->>>>>>> b08dcb3 (new frontend)
                   <input
                     type="text"
                     placeholder="B.Tech 2026"
@@ -811,14 +626,7 @@ export default function StudentDashboard() {
                 </div>
 
                 <div>
-<<<<<<< HEAD
-                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                    Phone
-                  </label>
-
-=======
                   <label className="block text-xs font-medium text-stone-400 mb-1">Phone</label>
->>>>>>> b08dcb3 (new frontend)
                   <input
                     type="text"
                     placeholder="+91 98765 43210"
@@ -847,36 +655,6 @@ export default function StudentDashboard() {
               onSubmit={handleResumeUpload}
               className="max-w-2xl bg-[#171412] p-6 rounded-2xl border border-stone-800 flex flex-col justify-between space-y-4"
             >
-<<<<<<< HEAD
-              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500" />
-
-              <div className="space-y-3.5 pt-0.5">
-                <div className="flex items-center gap-2.5 text-slate-900 font-semibold">
-                  <div className="w-9 h-9 rounded-xl bg-sky-100/90 text-sky-700 flex items-center justify-center ring-1 ring-sky-200/80">
-                    <FileUp className="w-5 h-5" />
-                  </div>
-
-                  <h2 className="text-base tracking-tight">
-                    Resume (PDF / DOC / DOCX)
-                  </h2>
-                </div>
-
-                <label className="flex flex-col items-center justify-center border-2 border-dashed border-sky-300/90 hover:border-indigo-500 rounded-xl p-6 text-center cursor-pointer bg-[#fcfefe]/85 hover:bg-indigo-50/50 transition-colors">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-2 ring-1 ring-indigo-100">
-                    <FileUp className="w-5 h-5" />
-                  </div>
-
-                  <span className="text-sm font-medium text-slate-700">
-                    {resumeFile
-                      ? resumeFile.name
-                      : 'Click to choose your resume file'}
-                  </span>
-
-                  <span className="text-xs text-slate-500 mt-1">
-                    Max file size: 2 MB
-                  </span>
-
-=======
               <div className="space-y-3">
                 <div className="flex items-center gap-2 text-white font-semibold">
                   <FileUp className="w-5 h-5 text-orange-400" />
@@ -889,7 +667,6 @@ export default function StudentDashboard() {
                     {resumeFile ? resumeFile.name : 'Click to choose your resume file'}
                   </span>
                   <span className="text-xs text-stone-500 mt-1">Max file size: 2 MB</span>
->>>>>>> b08dcb3 (new frontend)
                   <input
                     type="file"
                     accept=".pdf,.doc,.docx"
@@ -925,104 +702,8 @@ export default function StudentDashboard() {
                 )}
               </div>
             </form>
-<<<<<<< HEAD
-          </div>
-
-          {/* Application History */}
-          <div className="relative overflow-hidden bg-gradient-to-b from-[#fafbff] via-[#f6f8fd] to-[#f1f4fb] rounded-2xl shadow-sm border border-indigo-200/75">
-
-            <div className="px-6 py-4 border-b border-indigo-100/90 bg-gradient-to-r from-indigo-100/55 via-[#f8f9ff] to-amber-100/45 flex items-center justify-between">
-              <h2 className="text-base font-semibold tracking-tight text-slate-900">
-                Application History
-              </h2>
-
-              <span className="text-xs font-medium text-slate-500">
-                {applications.length}{' '}
-                {applications.length === 1 ? 'record' : 'records'}
-              </span>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-indigo-50/70 border-b border-indigo-100/90 text-[11px] uppercase tracking-wider text-slate-500">
-                    <th className="py-3.5 px-6 font-semibold">Job Title</th>
-                    <th className="py-3.5 px-6 font-semibold">Location</th>
-                    <th className="py-3.5 px-6 font-semibold">Applied Date</th>
-                    <th className="py-3.5 px-6 font-semibold">Status</th>
-                    <th className="py-3.5 px-6 font-semibold">Action</th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-indigo-100/60 text-sm">
-                  {applications.map((app) => (
-                    <tr
-                      key={app._id}
-                      className="hover:bg-indigo-50/50 transition-colors"
-                    >
-                      <td className="py-3.5 px-6 font-semibold text-slate-800">
-                        {app.job?.title || 'Role'}
-                      </td>
-
-                      <td className="py-3.5 px-6 text-slate-600">
-                        {app.job?.location || '—'}
-                      </td>
-
-                      <td className="py-3.5 px-6 text-slate-500">
-                        {new Date(
-                          app.appliedDate || app.createdAt
-                        ).toLocaleDateString()}
-                      </td>
-
-                      <td className="py-3.5 px-6">
-                        <span
-                          className={`px-3 py-1 rounded-full text-xs font-semibold border ${statusBadge(
-                            app.status
-                          )}`}
-                        >
-                          {app.status}
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-6">
-                        {app.status === 'Applied' && (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmModal(app)}
-                            disabled={
-                              withdrawingApplicationId === app._id
-                            }
-                            className="text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200/80 disabled:opacity-60 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
-                          >
-                            {withdrawingApplicationId === app._id
-                              ? 'Withdrawing...'
-                              : 'Withdraw'}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-
-                  {applications.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan="5"
-                        className="py-11 px-6 text-center text-slate-500 bg-[#fcfdff]/70"
-                      >
-                        No applications submitted yet. Browse jobs to apply with one click.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-        </div>
-=======
           )}
         </main>
->>>>>>> b08dcb3 (new frontend)
       </div>
 
       <ConfirmDangerModal

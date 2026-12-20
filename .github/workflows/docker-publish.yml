@@ -56,6 +56,12 @@ jobs:
           username: ${{ secrets.GHCR_USERNAME }}
           password: ${{ secrets.GHCR_TOKEN }}
 
+      # Prepare central Docker ignore file for both builds
+      - name: Prepare Docker ignore files
+        run: |
+          cp Devops/.dockerignore backend/.dockerignore
+          cp Devops/.dockerignore frontend/.dockerignore
+
       # Step 4: Build and publish backend image
       - name: Build and push backend
         uses: docker/build-push-action@v6

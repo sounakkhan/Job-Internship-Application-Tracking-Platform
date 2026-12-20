@@ -1,28 +1,49 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Search,
   SlidersHorizontal,
   RotateCcw,
-  Briefcase,
   MapPin,
   Layers,
-  ArrowUpRight,
-  IndianRupee,
-  CheckCircle2,
+  Check,
+  Loader2,
+  SearchX,
+  Bookmark,
+  ChevronDown,
+  ChevronUp,
+  LayoutDashboard,
+  FileText,
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 
+const AVATAR_TONES = [
+  'from-violet-600 to-indigo-500',
+  'from-fuchsia-600 to-purple-500',
+  'from-indigo-500 to-sky-500',
+  'from-purple-600 to-violet-400',
+  'from-amber-500 to-orange-500',
+  'from-emerald-500 to-teal-500',
+];
+
+// Same title always gets the same colour.
+const toneFor = (text = '') =>
+  AVATAR_TONES[[...text].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % AVATAR_TONES.length];
+
 export default function JobBoard() {
   const { user } = useAuth();
-  const navigate = useNavigate();
   const [jobs, setJobs] = useState([]);
-  const [appliedJobIds, setAppliedJobIds] = useState([]);
-  const [applyingJobId, setApplyingJobId] = useState(null);
   const [filters, setFilters] = useState({ title: '', skills: '', location: '', category: '' });
+  const [selectedTypes, setSelectedTypes] = useState([]);
+  const [selectedCategories, setSelectedCategories] = useState([]);
+  const [savedIds, setSavedIds] = useState([]);
+  const [sortBy, setSortBy] = useState('best');
+  const [openGroups, setOpenGroups] = useState({ type: true, category: true });
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
+  const [applyingId, setApplyingId] = useState(null);
+  const [appliedIds, setAppliedIds] = useState([]);
 
   const fetchJobs = async (activeFilters = filters) => {
     setLoading(true);
@@ -40,29 +61,9 @@ export default function JobBoard() {
     }
   };
 
-  const fetchAppliedJobs = async () => {
-    if (user?.role !== 'Student') {
-      setAppliedJobIds([]);
-      return;
-    }
-    try {
-      const { data } = await axiosClient.get('/applications/my');
-      const ids = (Array.isArray(data) ? data : [])
-        .map((app) => (typeof app.job === 'object' ? app.job?._id : app.job))
-        .filter(Boolean);
-      setAppliedJobIds(ids);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
   useEffect(() => {
     fetchJobs();
   }, []);
-
-  useEffect(() => {
-    fetchAppliedJobs();
-  }, [user]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -72,251 +73,486 @@ export default function JobBoard() {
   const handleReset = () => {
     const empty = { title: '', skills: '', location: '', category: '' };
     setFilters(empty);
+    setSelectedTypes([]);
+    setSelectedCategories([]);
+    setSortBy('best');
     fetchJobs(empty);
+  };
+
+  const toggleItem = (setter, value) => {
+    setter((prev) =>
+      prev.includes(value) ? prev.filter((item) => item !== value) : [...prev, value]
+    );
   };
 
   const handleApply = async (jobId) => {
     setFeedback({ type: '', text: '' });
-    setApplyingJobId(jobId);
+    setApplyingId(jobId);
     try {
       await axiosClient.post('/applications', { jobId });
-      setAppliedJobIds((prev) => (prev.includes(jobId) ? prev : [...prev, jobId]));
-      navigate('/student/dashboard');
+      setAppliedIds((ids) => [...ids, jobId]);
+      setFeedback({
+        type: 'success',
+        text: 'Application submitted! Track its progress in your dashboard.',
+      });
     } catch (err) {
-      const message = err.response?.data?.message || 'Could not apply. Make sure your resume is uploaded.';
-      if (message.toLowerCase().includes('already applied')) {
-        setAppliedJobIds((prev) => (prev.includes(jobId) ? prev : [...prev, jobId]));
-      }
       setFeedback({
         type: 'error',
-        text: message,
+        text:
+          err.response?.data?.message ||
+          'Could not apply. Make sure your resume is uploaded.',
       });
     } finally {
-      setApplyingJobId(null);
+      setApplyingId(null);
     }
   };
 
+  const categories = useMemo(
+    () => Array.from(new Set(jobs.map((job) => job.category).filter(Boolean))),
+    [jobs]
+  );
+
+  const visibleJobs = useMemo(() => {
+    const filtered = jobs.filter((job) => {
+      const matchType = selectedTypes.length === 0 || selectedTypes.includes(job.type);
+      const matchCategory =
+        selectedCategories.length === 0 || selectedCategories.includes(job.category);
+      return matchType && matchCategory;
+    });
+
+    if (sortBy === 'newest') {
+      return [...filtered].sort(
+        (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+      );
+    }
+    if (sortBy === 'title') {
+      return [...filtered].sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+    }
+    return filtered;
+  }, [jobs, selectedTypes, selectedCategories, sortBy]);
+
+  const initials = user?.name?.trim()
+    ? user.name
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase())
+        .join('')
+    : 'SK';
+
+  const resultsKey = `${selectedTypes.join(',')}-${selectedCategories.join(',')}-${sortBy}-${visibleJobs.length}`;
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#f6f7ff] via-[#f7fbff] to-[#fdf8f0]">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-        {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Explore Jobs & Internships
-            </h1>
-            <p className="text-sm text-slate-500">
-              Filter roles by title, tech stack, location, or category and apply in one click.
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1.5 self-start sm:self-auto text-xs font-semibold bg-gradient-to-r from-indigo-50 to-sky-50 text-indigo-700 border border-indigo-200/80 px-3.5 py-1.5 rounded-full shadow-2xs">
-            <Briefcase className="w-3.5 h-3.5 text-indigo-600" />
-            {jobs.length} {jobs.length === 1 ? 'Opportunity' : 'Opportunities'}
-          </span>
-        </div>
+    <div className="relative overflow-x-clip min-h-[calc(100vh-4rem)] bg-[#090612] text-violet-50">
+      {/* Ambient Violet Glow */}
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <div className="animate-drift absolute -top-32 left-1/3 w-[34rem] h-[34rem] rounded-full bg-violet-600/20 blur-3xl" />
+        <div className="animate-drift [animation-delay:-7s] absolute bottom-0 right-1/5 w-[28rem] h-[28rem] rounded-full bg-indigo-500/15 blur-3xl" />
+      </div>
 
-        {feedback.text && (
-          <div
-            className={`px-4 py-3 rounded-xl text-sm border shadow-xs flex items-center justify-between gap-3 ${
-              feedback.type === 'error'
-                ? 'bg-rose-50 text-rose-800 border-rose-200'
-                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-            }`}
-          >
-            <span>{feedback.text}</span>
-            <button
-              type="button"
-              onClick={() => setFeedback({ type: '', text: '' })}
-              aria-label="Dismiss notification"
-              className="text-lg leading-none font-semibold hover:opacity-70 cursor-pointer"
-            >
-              ×
-            </button>
-          </div>
-        )}
-
-        {/* Elegant Filter Bar */}
+      {/* Top Search Bar */}
+      <div className="relative z-10 bg-[#100b1f]/90 backdrop-blur-md border-b border-violet-500/20">
         <form
           onSubmit={handleSearchSubmit}
-          className="relative overflow-hidden bg-gradient-to-b from-[#faf9ff] via-[#f6f7fe] to-[#eef1fc] p-5 sm:p-6 rounded-2xl shadow-sm border border-indigo-200/75 space-y-4"
+          className="max-w-[1380px] mx-auto px-4 sm:px-6 py-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_1fr_auto] gap-2.5 items-center"
         >
-          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400" />
-
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-700/80 pt-0.5">
-            <div className="p-1 rounded-md bg-indigo-100/90 text-indigo-600">
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-            </div>
-            <span>Filter Opportunities</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="relative">
+            <Search className="w-4 h-4 text-violet-300/60 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Job title (e.g. Frontend)"
-              className="w-full bg-[#fcfcff] border border-indigo-200/80 px-3.5 py-2.5 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
+              className="w-full pl-10 pr-3 py-2 rounded-xl text-sm bg-[#161029] text-violet-50 placeholder:text-violet-300/45 border border-violet-500/25 focus:outline-none focus:border-violet-400 transition-colors"
               value={filters.title}
               onChange={(e) => setFilters({ ...filters, title: e.target.value })}
             />
+          </div>
+          <input
+            type="text"
+            placeholder="Skills (e.g. React, Node)"
+            className="w-full px-3.5 py-2 rounded-xl text-sm bg-[#161029] text-violet-50 placeholder:text-violet-300/45 border border-violet-500/25 focus:outline-none focus:border-violet-400 transition-colors"
+            value={filters.skills}
+            onChange={(e) => setFilters({ ...filters, skills: e.target.value })}
+          />
+          <div className="relative">
+            <MapPin className="w-4 h-4 text-violet-300/60 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Skills (e.g. React, Node)"
-              className="w-full bg-[#fcfcff] border border-indigo-200/80 px-3.5 py-2.5 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
-              value={filters.skills}
-              onChange={(e) => setFilters({ ...filters, skills: e.target.value })}
-            />
-            <input
-              type="text"
-              placeholder="Location (e.g. Kolkata, Remote)"
-              className="w-full bg-[#fcfcff] border border-indigo-200/80 px-3.5 py-2.5 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
+              placeholder="Location (e.g. Kolkata)"
+              className="w-full pl-10 pr-3 py-2 rounded-xl text-sm bg-[#161029] text-violet-50 placeholder:text-violet-300/45 border border-violet-500/25 focus:outline-none focus:border-violet-400 transition-colors"
               value={filters.location}
               onChange={(e) => setFilters({ ...filters, location: e.target.value })}
             />
-            <input
-              type="text"
-              placeholder="Category (e.g. Full Stack)"
-              className="w-full bg-[#fcfcff] border border-indigo-200/80 px-3.5 py-2.5 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
-              value={filters.category}
-              onChange={(e) => setFilters({ ...filters, category: e.target.value })}
-            />
+          </div>
+          <input
+            type="text"
+            placeholder="Category (e.g. Full Stack)"
+            className="w-full px-3.5 py-2 rounded-xl text-sm bg-[#161029] text-violet-50 placeholder:text-violet-300/45 border border-violet-500/25 focus:outline-none focus:border-violet-400 transition-colors"
+            value={filters.category}
+            onChange={(e) => setFilters({ ...filters, category: e.target.value })}
+          />
+          <button
+            type="submit"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-violet-600 hover:bg-violet-500 shadow-lg shadow-violet-950/60 active:scale-[0.98] transition-all cursor-pointer"
+          >
+            <Search className="w-4 h-4" />
+            <span>Search</span>
+          </button>
+        </form>
+      </div>
+
+      {/* Main 3-Column Layout */}
+      <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-[220px_230px_1fr] gap-6 items-start">
+        {/* Left Navigation, Match Radar & Profile Rail */}
+        <aside className="hidden lg:flex flex-col gap-4 bg-[#120c24]/90 backdrop-blur-md border border-violet-500/20 rounded-2xl p-4">
+          <div className="space-y-1">
+            <Link
+              to="/student/dashboard"
+              className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-violet-200/75 hover:bg-violet-500/10 hover:text-white transition-colors"
+            >
+              <LayoutDashboard className="w-4 h-4" />
+              <span>Dashboard</span>
+            </Link>
+            <Link
+              to="/student/dashboard"
+              className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-violet-200/75 hover:bg-violet-500/10 hover:text-white transition-colors"
+            >
+              <FileText className="w-4 h-4" />
+              <span>My Applications</span>
+            </Link>
+            <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold bg-violet-600/25 text-violet-100 border border-violet-400/35">
+              <Search className="w-4 h-4 text-violet-300" />
+              <span>Find Jobs</span>
+            </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-1">
+          {/* Match Radar */}
+          <div className="relative overflow-hidden rounded-2xl bg-[#191233] border border-violet-400/35 shadow-[0_0_28px_rgba(139,92,246,0.18)] p-4">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-violet-200">
+              <span>Match Radar</span>
+              <span className="inline-flex items-center gap-1.5 text-emerald-300">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                </span>
+                Live
+              </span>
+            </div>
+
+            <div className="relative my-4 mx-auto w-24 h-24 rounded-full border border-violet-400/30 bg-[#100b24] flex items-center justify-center overflow-hidden">
+              <div className="absolute inset-3 rounded-full border border-violet-400/20" />
+              <div className="radar-sweep absolute inset-0 bg-[conic-gradient(from_0deg,transparent_0deg,rgba(167,139,250,0.45)_55deg,transparent_120deg)]" />
+              <div className="relative z-10 w-10 h-10 rounded-full bg-[#1a1336]/90 border border-violet-300/30 flex items-center justify-center">
+                <span className="text-xs font-bold text-white">{appliedIds.length}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5 text-center">
+              <div className="rounded-xl bg-white/5 border border-violet-500/15 py-1.5">
+                <p className="text-xs font-bold text-white">{visibleJobs.length}</p>
+                <p className="text-[10px] text-violet-300/70">Matches</p>
+              </div>
+              <div className="rounded-xl bg-white/5 border border-violet-500/15 py-1.5">
+                <p className="text-xs font-bold text-white">{appliedIds.length}</p>
+                <p className="text-[10px] text-violet-300/70">Applied</p>
+              </div>
+              <div className="rounded-xl bg-white/5 border border-violet-500/15 py-1.5">
+                <p className="text-xs font-bold text-white">{savedIds.length}</p>
+                <p className="text-[10px] text-violet-300/70">Saved</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Profile Card */}
+          <div className="pt-3 border-t border-violet-500/20 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-full bg-violet-600/30 border border-violet-400/30 text-violet-100 text-xs font-bold flex items-center justify-center shrink-0">
+                {initials}
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-white truncate">
+                  {user?.name || 'Candidate'}
+                </p>
+                <p className="text-[11px] text-violet-300/65 truncate">
+                  {user?.email || 'Sign in to apply'}
+                </p>
+              </div>
+            </div>
+            <Link
+              to={user ? '/student/dashboard' : '/login'}
+              className="block w-full text-center text-xs font-semibold py-2 rounded-xl bg-white/5 text-violet-100 border border-violet-500/25 hover:bg-violet-600/25 transition-colors"
+            >
+              {user ? 'Edit Profile' : 'Sign In'}
+            </Link>
+          </div>
+        </aside>
+
+        {/* Details Filter Rail */}
+        <aside className="bg-[#120c24]/90 backdrop-blur-md border border-violet-500/20 rounded-2xl p-4 space-y-4">
+          <div className="flex items-center justify-between pb-2 border-b border-violet-500/20">
+            <span className="text-sm font-bold text-white flex items-center gap-1.5">
+              <SlidersHorizontal className="w-4 h-4 text-violet-300" />
+              Details
+            </span>
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium text-slate-700 bg-white/85 hover:bg-white border border-indigo-200/80 transition-colors cursor-pointer"
+              className="text-xs font-semibold text-violet-300 hover:underline cursor-pointer"
             >
-              <RotateCcw className="w-4 h-4 text-slate-500" />
-              <span>Reset</span>
+              Clear all
             </button>
+          </div>
+
+          <div className="space-y-1.5">
             <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 shadow-sm shadow-indigo-200/80 transition-all cursor-pointer"
+              type="button"
+              onClick={() => setOpenGroups((prev) => ({ ...prev, type: !prev.type }))}
+              className="w-full flex items-center justify-between text-xs font-bold text-violet-100 cursor-pointer"
             >
-              <Search className="w-4 h-4" />
-              <span>Search Jobs</span>
+              <span>Job Type</span>
+              {openGroups.type ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </button>
+            <div
+              className={`grid transition-all duration-300 ease-out ${
+                openGroups.type ? 'grid-rows-[1fr] opacity-100 pt-1' : 'grid-rows-[0fr] opacity-0'
+              }`}
+            >
+              <div className="overflow-hidden space-y-1.5">
+                {['Internship', 'Full-Time'].map((type) => (
+                  <label
+                    key={type}
+                    className="flex items-center gap-2 text-xs text-violet-200/80 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedTypes.includes(type)}
+                      onChange={() => toggleItem(setSelectedTypes, type)}
+                      className="rounded border-violet-400/40 bg-[#191233] text-violet-500 focus:ring-violet-500"
+                    />
+                    <span>{type}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
           </div>
-        </form>
 
-        {/* Job Cards Grid */}
-        {loading ? (
-          <div className="grid md:grid-cols-2 gap-5">
-            {[1, 2, 3, 4].map((n) => (
+          {categories.length > 0 && (
+            <div className="space-y-1.5 pt-3 border-t border-violet-500/20">
+              <button
+                type="button"
+                onClick={() => setOpenGroups((prev) => ({ ...prev, category: !prev.category }))}
+                className="w-full flex items-center justify-between text-xs font-bold text-violet-100 cursor-pointer"
+              >
+                <span>Category</span>
+                {openGroups.category ? (
+                  <ChevronUp className="w-4 h-4" />
+                ) : (
+                  <ChevronDown className="w-4 h-4" />
+                )}
+              </button>
               <div
-                key={n}
-                className="h-56 bg-gradient-to-b from-[#fafbff] to-[#eef2fc] rounded-2xl border border-indigo-100 animate-pulse p-6"
-              />
-            ))}
+                className={`grid transition-all duration-300 ease-out ${
+                  openGroups.category
+                    ? 'grid-rows-[1fr] opacity-100 pt-1'
+                    : 'grid-rows-[0fr] opacity-0'
+                }`}
+              >
+                <div className="overflow-hidden space-y-1.5">
+                  {categories.map((cat) => (
+                    <label
+                      key={cat}
+                      className="flex items-center gap-2 text-xs text-violet-200/80 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedCategories.includes(cat)}
+                        onChange={() => toggleItem(setSelectedCategories, cat)}
+                        className="rounded border-violet-400/40 bg-[#191233] text-violet-500 focus:ring-violet-500"
+                      />
+                      <span className="truncate">{cat}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </aside>
+
+        {/* Results Grid */}
+        <main className="space-y-4 min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-bold text-white">
+                Showing Results: {visibleJobs.length}
+              </h1>
+              <p className="text-xs text-violet-300/70">
+                {filters.title || 'All Roles'} · {filters.location || 'All Locations'}
+              </p>
+            </div>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="bg-[#150f2b] border border-violet-500/25 rounded-xl px-3.5 py-2 text-xs font-semibold text-violet-100 focus:outline-none focus:border-violet-400 w-fit"
+            >
+              <option value="best">Best Matches</option>
+              <option value="newest">Newest First</option>
+              <option value="title">Title A–Z</option>
+            </select>
           </div>
-        ) : jobs.length > 0 ? (
-          <div className="grid md:grid-cols-2 gap-6">
-            {jobs.map((job) => {
-              const isInternship = job.type?.toLowerCase() === 'internship';
-              const isAlreadyApplied = appliedJobIds.includes(job._id);
-              const isApplying = applyingJobId === job._id;
 
-              return (
+          {feedback.text && (
+            <div
+              role={feedback.type === 'error' ? 'alert' : 'status'}
+              className={`animate-pop px-4 py-3 rounded-xl text-sm border ${
+                feedback.type === 'error'
+                  ? 'bg-rose-500/15 text-rose-200 border-rose-500/35'
+                  : 'bg-emerald-500/15 text-emerald-200 border-emerald-500/35'
+              }`}
+            >
+              {feedback.text}
+            </div>
+          )}
+
+          {loading ? (
+            <div className="grid md:grid-cols-2 gap-4" aria-busy="true">
+              {[1, 2, 3, 4].map((n) => (
                 <div
-                  key={job._id}
-                  className={`group relative overflow-hidden p-6 rounded-2xl border shadow-sm hover:shadow-md transition-all flex flex-col justify-between space-y-5 ${
-                    isInternship
-                      ? 'bg-gradient-to-b from-[#fffdf9] via-[#fdf9f2] to-[#f9f1e4] border-amber-200/80 hover:border-amber-300'
-                      : 'bg-gradient-to-b from-[#fafbff] via-[#f5f8fe] to-[#ecf2fc] border-indigo-200/80 hover:border-indigo-300'
-                  }`}
+                  key={n}
+                  className="bg-[#140e28] rounded-2xl border border-violet-500/20 p-5 space-y-4"
                 >
-                  {/* Top Gradient Accent Bar */}
-                  <div
-                    className={`absolute inset-x-0 top-0 h-1 ${
-                      isInternship
-                        ? 'bg-gradient-to-r from-amber-400 via-orange-400 to-amber-500'
-                        : 'bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400'
-                    }`}
-                  />
+                  <div className="flex items-center gap-3">
+                    <div className="skeleton w-11 h-11 rounded-xl" />
+                    <div className="skeleton h-5 w-1/2 rounded-md" />
+                  </div>
+                  <div className="skeleton h-3 w-full rounded" />
+                  <div className="skeleton h-3 w-5/6 rounded" />
+                  <div className="skeleton h-9 w-full rounded-xl" />
+                </div>
+              ))}
+            </div>
+          ) : visibleJobs.length > 0 ? (
+            <div key={resultsKey} className="stagger animate-rise grid md:grid-cols-2 gap-4">
+              {visibleJobs.map((job) => {
+                const isInternship = job.type?.toLowerCase() === 'internship';
+                const isSaved = savedIds.includes(job._id);
+                return (
+                  <article
+                    key={job._id}
+                    className="group bg-[#140e28]/95 backdrop-blur-sm p-5 rounded-2xl border border-violet-500/25 hover:border-violet-400/60 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(109,40,217,0.22)] transition-all duration-200 flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className={`w-11 h-11 shrink-0 rounded-xl bg-gradient-to-br ${toneFor(job.title)} text-white font-display font-bold flex items-center justify-center shadow-sm group-hover:scale-105 group-hover:-rotate-3 transition-transform duration-300`}
+                          >
+                            {job.title?.charAt(0).toUpperCase() || 'J'}
+                          </div>
+                          <div className="min-w-0">
+                            <h3 className="font-bold text-base text-white truncate group-hover:text-violet-300 transition-colors">
+                              {job.title}
+                            </h3>
+                            <p className="text-xs text-violet-300/70 flex items-center gap-1 truncate">
+                              <Layers className="w-3 h-3 text-violet-400/70 shrink-0" />
+                              <span className="truncate">{job.category}</span>
+                            </p>
+                          </div>
+                        </div>
 
-                  <div className="pt-0.5">
-                    <div className="flex justify-between items-start gap-3">
-                      <h3 className="font-bold text-lg text-slate-900 group-hover:text-indigo-600 transition-colors">
-                        {job.title}
-                      </h3>
-                      <span
-                        className={`shrink-0 text-xs font-semibold px-3 py-1 rounded-full border ${
-                          isInternship
-                            ? 'bg-amber-100/90 text-amber-800 border-amber-200'
-                            : 'bg-emerald-100/90 text-emerald-800 border-emerald-200'
-                        }`}
-                      >
-                        {job.type}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600 mt-2.5">
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-indigo-500" />
-                        {job.location}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Layers className="w-3.5 h-3.5 text-sky-500" />
-                        {job.category}
-                      </span>
-                      {job.stipendOrSalary && (
-                        <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-50/90 border border-emerald-200/80 px-2 py-0.5 rounded-md">
-                          <IndianRupee className="w-3 h-3" />
-                          {job.stipendOrSalary}
-                        </span>
-                      )}
-                    </div>
-
-                    <p className="text-sm text-slate-600 mt-3.5 line-clamp-3 leading-relaxed">
-                      {job.description}
-                    </p>
-
-                    <div className="flex flex-wrap gap-1.5 mt-4">
-                      {(job.requiredSkills || []).map((skill, idx) => (
-                        <span
-                          key={idx}
-                          className={`text-xs font-medium px-2.5 py-1 rounded-lg border ${
-                            isInternship
-                              ? 'bg-white/85 text-amber-900 border-amber-200/75'
-                              : 'bg-white/85 text-indigo-800 border-indigo-200/75'
+                        <button
+                          type="button"
+                          onClick={() => toggleItem(setSavedIds, job._id)}
+                          aria-label={isSaved ? 'Remove bookmark' : 'Bookmark job'}
+                          className={`p-2 rounded-xl border transition-all duration-200 active:scale-90 cursor-pointer ${
+                            isSaved
+                              ? 'bg-violet-500/20 border-violet-400/50 text-violet-200'
+                              : 'bg-[#1b1336] border-violet-500/20 text-violet-300/70 hover:text-white hover:border-violet-400/40'
                           }`}
                         >
-                          {skill}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
+                          <Bookmark
+                            className={`w-4 h-4 transition-transform duration-200 ${
+                              isSaved ? 'fill-current scale-110' : ''
+                            }`}
+                          />
+                        </button>
+                      </div>
 
-                  {isAlreadyApplied ? (
-                    <button
-                      type="button"
-                      onClick={() => navigate('/student/dashboard')}
-                      className="w-full flex items-center justify-center gap-1.5 bg-emerald-100 hover:bg-emerald-200/80 text-emerald-800 border border-emerald-200 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Applied · View Dashboard</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={isApplying}
-                      onClick={() => handleApply(job._id)}
-                      className="w-full flex items-center justify-center gap-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60 text-white py-2.5 rounded-xl text-sm font-semibold shadow-sm shadow-indigo-200/80 transition-all cursor-pointer"
-                    >
-                      <span>{isApplying ? 'Applying...' : 'One-Click Apply'}</span>
-                      <ArrowUpRight className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="bg-gradient-to-b from-[#fafbff] to-[#f1f4fb] rounded-2xl border border-indigo-200/75 p-12 text-center space-y-2 shadow-sm">
-            <p className="text-base font-semibold text-slate-800">No matching jobs found</p>
-            <p className="text-sm text-slate-500">Try clearing or adjusting your search filters.</p>
-          </div>
-        )}
+                      <p className="text-xs text-violet-200/75 line-clamp-2 leading-relaxed">
+                        {job.description}
+                      </p>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        <span
+                          className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-md border ${
+                            isInternship
+                              ? 'bg-amber-500/15 text-amber-200 border-amber-400/30'
+                              : 'bg-emerald-500/15 text-emerald-200 border-emerald-400/30'
+                          }`}
+                        >
+                          {job.type}
+                        </span>
+                        {(job.requiredSkills || []).slice(0, 3).map((skill, idx) => (
+                          <span
+                            key={idx}
+                            className="text-[11px] font-medium bg-violet-500/12 text-violet-200 border border-violet-500/20 px-2.5 py-0.5 rounded-md"
+                          >
+                            {skill}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-violet-500/15 flex items-center justify-between gap-3">
+                      <span className="text-xs text-violet-300/75 flex items-center gap-1 truncate">
+                        <MapPin className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                        <span className="truncate">{job.location}</span>
+                      </span>
+
+                      {appliedIds.includes(job._id) ? (
+                        <span className="animate-pop shrink-0 inline-flex items-center gap-1 bg-emerald-500/15 text-emerald-200 border border-emerald-400/35 px-3.5 py-2 rounded-xl text-xs font-semibold">
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Applied</span>
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => handleApply(job._id)}
+                          disabled={applyingId === job._id}
+                          className="shrink-0 inline-flex items-center gap-1.5 bg-violet-600 hover:bg-violet-500 active:scale-[0.98] disabled:opacity-70 text-white px-4 py-2 rounded-xl text-xs font-semibold shadow-sm shadow-violet-950/60 transition-all cursor-pointer"
+                        >
+                          {applyingId === job._id ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>Applying...</span>
+                            </>
+                          ) : (
+                            <span>Apply Now</span>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="animate-pop bg-[#120c24] rounded-2xl border border-violet-500/20 p-12 text-center space-y-3">
+              <div className="w-16 h-16 mx-auto rounded-2xl bg-violet-500/15 text-violet-300 flex items-center justify-center animate-float">
+                <SearchX className="w-8 h-8" />
+              </div>
+              <p className="text-base font-semibold text-white">No jobs match these filters</p>
+              <p className="text-sm text-violet-300/70">
+                Remove a filter or two, or reset to see every opening.
+              </p>
+              <button
+                type="button"
+                onClick={handleReset}
+                className="inline-flex items-center gap-1.5 mt-2 px-4 py-2 rounded-xl text-sm font-semibold text-violet-100 bg-violet-600/25 hover:bg-violet-600/40 border border-violet-400/35 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                Reset filters
+              </button>
+            </div>
+          )}
+        </main>
       </div>
     </div>
   );

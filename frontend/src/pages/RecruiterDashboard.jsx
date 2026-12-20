@@ -1,12 +1,29 @@
-import { useState, useEffect } from 'react';
-import { PlusCircle, Users, FileText, CheckCircle2, Building2, Briefcase, MapPin } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import {
+  PlusCircle,
+  Users,
+  FileText,
+  CheckCircle2,
+  Building2,
+  Briefcase,
+  LayoutGrid,
+  Search,
+  Sparkles,
+  MapPin,
+  XCircle,
+} from 'lucide-react';
+import CountUp from '../components/CountUp';
 import axiosClient from '../api/axiosClient';
 import { deleteJob } from '../api/jobApi';
 import { useAuth } from '../context/AuthContext';
 import ConfirmDangerModal from '../components/ConfirmDangerModal';
 
+const STAGES = ['Applied', 'Shortlisted', 'Selected', 'Rejected'];
+
 export default function RecruiterDashboard() {
   const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState('pipeline');
+  const [searchQuery, setSearchQuery] = useState('');
   const [applicants, setApplicants] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [editingJobId, setEditingJobId] = useState(null);
@@ -26,6 +43,7 @@ export default function RecruiterDashboard() {
     location: '',
   });
   const [submitting, setSubmitting] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -42,10 +60,12 @@ export default function RecruiterDashboard() {
     try {
       const { data } = await axiosClient.get('/jobs');
       const allJobs = Array.isArray(data) ? data : [];
-      setJobs(allJobs.filter((job) => {
-        const recruiterId = typeof job.recruiter === 'object' ? job.recruiter?._id : job.recruiter;
-        return recruiterId === user?.id;
-      }));
+      setJobs(
+        allJobs.filter((job) => {
+          const recruiterId = typeof job.recruiter === 'object' ? job.recruiter?._id : job.recruiter;
+          return recruiterId === user?.id;
+        })
+      );
     } catch (err) {
       console.error(err);
     }
@@ -82,14 +102,15 @@ export default function RecruiterDashboard() {
     e.preventDefault();
     setSuccessMessage('');
     setErrorMessage('');
+    setSavingProfile(true);
     try {
       await axiosClient.put('/profile', companyProfile);
-      setErrorMessage('');
       setSuccessMessage('Company profile saved successfully!');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      setSuccessMessage('');
       setErrorMessage(err.response?.data?.message || 'Failed to save company profile.');
+    } finally {
+      setSavingProfile(false);
     }
   };
 
@@ -115,7 +136,6 @@ export default function RecruiterDashboard() {
         setJobs((prev) => [data, ...prev]);
         setSuccessMessage('Job opportunity published successfully.');
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
       setEditingJobId(null);
       setJobForm({
         title: '',
@@ -125,6 +145,8 @@ export default function RecruiterDashboard() {
         requiredSkills: '',
         location: '',
       });
+      setActiveTab('jobs');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setErrorMessage(err.response?.data?.message || 'Failed to publish job posting.');
     } finally {
@@ -138,6 +160,7 @@ export default function RecruiterDashboard() {
       setApplicants((prev) =>
         prev.map((app) => (app._id === applicationId ? { ...app, status } : app))
       );
+      setSuccessMessage(`Candidate status updated to ${status}.`);
     } catch (err) {
       setSuccessMessage('');
       setErrorMessage(err.response?.data?.message || 'Failed to update applicant status.');
@@ -170,10 +193,8 @@ export default function RecruiterDashboard() {
       requiredSkills: Array.isArray(job.requiredSkills) ? job.requiredSkills.join(', ') : '',
       location: job.location || '',
     });
-    window.document.getElementById('job-posting-form')?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'start',
-    });
+    setActiveTab('post-job');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const cancelEdit = () => {
@@ -211,426 +232,452 @@ export default function RecruiterDashboard() {
     }
   };
 
-  const statusSelectStyle = (status) => {
+  const filteredApplicants = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return applicants;
+    return applicants.filter((app) => {
+      const candidate = app.student?.name?.toLowerCase() || '';
+      const role = app.job?.title?.toLowerCase() || '';
+      return candidate.includes(q) || role.includes(q);
+    });
+  }, [applicants, searchQuery]);
+
+  const stagePillStyle = (status) => {
     const styles = {
-      Applied: 'bg-sky-100/90 text-sky-800 border-sky-200',
-      Shortlisted: 'bg-amber-100/90 text-amber-800 border-amber-200',
-      Selected: 'bg-emerald-100/90 text-emerald-800 border-emerald-200',
-      Rejected: 'bg-rose-100/90 text-rose-700 border-rose-200',
+      Applied: 'bg-emerald-500/15 text-emerald-200 border-emerald-400/35',
+      Shortlisted: 'bg-lime-400/15 text-lime-200 border-lime-400/35',
+      Selected: 'bg-teal-400/20 text-teal-100 border-teal-300/45',
+      Rejected: 'bg-rose-500/15 text-rose-200 border-rose-400/35',
     };
-    return styles[status] || 'bg-indigo-100/90 text-indigo-800 border-indigo-200';
+    return styles[status] || 'bg-emerald-950/60 text-emerald-200 border-emerald-500/25';
   };
 
   const shortlistedCount = applicants.filter((a) => a.status === 'Shortlisted').length;
   const selectedCount = applicants.filter((a) => a.status === 'Selected').length;
 
+  const navItems = [
+    { id: 'pipeline', label: 'Pipeline', icon: LayoutGrid },
+    { id: 'post-job', label: editingJobId ? 'Edit Role' : 'Post Role', icon: PlusCircle },
+    { id: 'jobs', label: `My Jobs (${jobs.length})`, icon: Briefcase },
+    { id: 'company', label: 'Company', icon: Building2 },
+  ];
+
   return (
     <>
-      <div className="min-h-screen bg-gradient-to-br from-[#f6f7ff] via-[#f7fbff] to-[#fdf8f0]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                Recruiter Workspace
-              </h1>
-              <p className="text-sm text-slate-500">
-                Create new roles, review candidate resumes, and update hiring statuses.
-              </p>
-            </div>
-            <span className="inline-flex items-center gap-1.5 self-start sm:self-auto text-xs font-semibold bg-gradient-to-r from-indigo-50 to-sky-50 text-indigo-700 border border-indigo-200/80 px-3.5 py-1.5 rounded-full shadow-2xs">
-              <Briefcase className="w-3.5 h-3.5 text-indigo-600" />
-              {jobs.length} Active {jobs.length === 1 ? 'Posting' : 'Postings'}
-            </span>
-          </div>
+      <div className="min-h-[calc(100vh-4rem)] bg-[#050d09] text-emerald-50 relative overflow-x-clip">
+        {/* Green Mist Ambient Glows */}
+        <div className="pointer-events-none absolute -top-28 left-1/4 h-80 w-96 rounded-full bg-emerald-500/20 blur-3xl animate-drift" />
+        <div className="pointer-events-none absolute bottom-0 right-1/5 h-96 w-96 rounded-full bg-teal-500/15 blur-3xl animate-drift [animation-delay:-7s]" />
 
-          {/* Tinted Quick Metrics */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-gradient-to-br from-indigo-50/90 via-white to-indigo-100/60 p-5 rounded-2xl border border-indigo-200/70 shadow-xs flex items-center gap-4">
-              <div className="w-11 h-11 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center ring-1 ring-indigo-200/70">
-                <Users className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-xs font-medium text-indigo-700/80">Total Applicants</p>
-                <p className="text-2xl font-bold text-slate-900">{applicants.length}</p>
-              </div>
-            </div>
-
-            <div className="bg-gradient-to-br from-amber-50/90 via-white to-orange-100/60 p-5 rounded-2xl border border-amber-200/80 shadow-xs flex items-center gap-4">
-              <div className="w-11 h-11 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center ring-1 ring-amber-200/70">
-                <FileText className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-xs font-medium text-amber-800/80">Shortlisted</p>
-                <p className="text-2xl font-bold text-slate-900">{shortlistedCount}</p>
-              </div>
-            </div>
-
-            <div className="bg-gradient-to-br from-emerald-50/90 via-white to-teal-100/60 p-5 rounded-2xl border border-emerald-200/80 shadow-xs flex items-center gap-4">
-              <div className="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center ring-1 ring-emerald-200/70">
-                <CheckCircle2 className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-xs font-medium text-emerald-800/80">Selected</p>
-                <p className="text-2xl font-bold text-slate-900">{selectedCount}</p>
-              </div>
-            </div>
-          </div>
-
-          {successMessage && (
-            <div
-              role="status"
-              className="px-4 py-3 rounded-xl text-sm border bg-emerald-50 text-emerald-800 border-emerald-200 flex items-center justify-between gap-3 shadow-xs"
-            >
-              <span>{successMessage}</span>
+        <div className="relative z-10 max-w-[1400px] mx-auto px-4 sm:px-6 py-7 grid grid-cols-1 lg:grid-cols-[220px_1fr_280px] gap-6">
+          {/* Left Rail */}
+          <aside className="bg-[#0a1611]/95 border border-emerald-500/20 rounded-2xl p-3 h-fit space-y-1.5 shadow-lg shadow-black/35">
+            {navItems.map(({ id, label, icon: Icon }) => (
               <button
+                key={id}
                 type="button"
-                onClick={() => setSuccessMessage('')}
-                aria-label="Dismiss success message"
-                className="text-lg leading-none font-semibold hover:opacity-70 cursor-pointer"
+                onClick={() => setActiveTab(id)}
+                className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
+                  activeTab === id
+                    ? 'bg-gradient-to-r from-emerald-500/25 to-teal-500/15 text-emerald-100 border border-emerald-400/45 shadow-[0_0_20px_rgba(16,185,129,0.16)]'
+                    : 'text-emerald-100/60 hover:text-white hover:bg-emerald-500/10 border border-transparent'
+                }`}
               >
-                ×
+                <Icon className="w-4 h-4 shrink-0 text-emerald-300" />
+                <span className="truncate">{label}</span>
               </button>
-            </div>
-          )}
-          {errorMessage && (
-            <div
-              role="alert"
-              className="px-4 py-3 rounded-xl text-sm border bg-rose-50 text-rose-800 border-rose-200 shadow-xs"
-            >
-              {errorMessage}
-            </div>
-          )}
+            ))}
+          </aside>
 
-          {/* Company Profile Card */}
-          <form
-            onSubmit={handleCompanyProfileSave}
-            className="relative overflow-hidden bg-gradient-to-b from-[#faf9ff] via-[#f6f7fe] to-[#eef1fc] p-6 rounded-2xl shadow-sm border border-indigo-200/75 space-y-4"
-          >
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400" />
-
-            <div className="flex items-center gap-2.5 text-slate-900 font-semibold pt-0.5">
-              <div className="w-9 h-9 rounded-xl bg-indigo-100/90 text-indigo-600 flex items-center justify-center ring-1 ring-indigo-200/80">
-                <Building2 className="w-4.5 h-4.5" />
-              </div>
-              <h2 className="text-base tracking-tight">Company Profile</h2>
-            </div>
-
-            <div className="grid md:grid-cols-2 gap-4">
+          {/* Main Workspace */}
+          <main className="space-y-6 min-w-0">
+            <div className="bg-gradient-to-r from-[#0c1d16] via-[#0a1611] to-[#08130e] border border-emerald-500/25 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                  Company Name
-                </label>
+                <h1 className="text-2xl font-bold tracking-tight text-white">Recruiter Workspace</h1>
+                <p className="text-xs sm:text-sm text-emerald-100/65">
+                  {companyProfile.companyName || 'Create roles, review candidate resumes, and move applicants across stages.'}
+                </p>
+              </div>
+              <div className="relative w-full sm:w-64">
+                <Search className="w-4 h-4 text-emerald-300/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Acme Technologies"
-                  className="w-full bg-[#fcfcff] border border-indigo-200/80 px-3.5 py-2.5 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
-                  value={companyProfile.companyName}
-                  onChange={(e) => setCompanyProfile({ ...companyProfile, companyName: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                  Website
-                </label>
-                <input
-                  type="url"
-                  placeholder="https://company.com"
-                  className="w-full bg-[#fcfcff] border border-indigo-200/80 px-3.5 py-2.5 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
-                  value={companyProfile.website}
-                  onChange={(e) => setCompanyProfile({ ...companyProfile, website: e.target.value })}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Filter candidate or role..."
+                  className="w-full pl-10 pr-3.5 py-2 text-sm bg-[#050d09] border border-emerald-500/25 rounded-xl text-emerald-50 placeholder:text-emerald-200/35 focus:outline-none focus:border-emerald-400"
                 />
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                Company Description
-              </label>
-              <textarea
-                rows="3"
-                placeholder="Share what your team builds and your engineering culture..."
-                className="w-full bg-[#fcfcff] border border-indigo-200/80 px-3.5 py-2.5 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
-                value={companyProfile.companyDescription}
-                onChange={(e) => setCompanyProfile({ ...companyProfile, companyDescription: e.target.value })}
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow-sm shadow-indigo-200/80 transition-all cursor-pointer"
-            >
-              Save Company Profile
-            </button>
-          </form>
-
-          {/* Post / Edit Opportunity Card */}
-          <form
-            id="job-posting-form"
-            onSubmit={handlePostJob}
-            className="relative overflow-hidden bg-gradient-to-b from-[#f7fbff] via-[#f2f8fe] to-[#e9f2fc] p-6 rounded-2xl shadow-sm border border-sky-200/80 space-y-4"
-          >
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500" />
-
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <div className="flex items-center gap-2.5 text-slate-900 font-semibold">
-                <div className="w-9 h-9 rounded-xl bg-sky-100/90 text-sky-700 flex items-center justify-center ring-1 ring-sky-200/80">
-                  <PlusCircle className="w-4.5 h-4.5" />
+            {/* Metrics */}
+            <div className="stagger grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-gradient-to-br from-[#0e291e] via-[#0a1812] to-[#08120e] p-5 rounded-2xl border border-emerald-400/35 flex items-center gap-4 shadow-[0_0_24px_rgba(16,185,129,0.12)] hover:border-emerald-300/60 transition-all">
+                <div className="w-11 h-11 rounded-xl bg-emerald-400/20 text-emerald-200 border border-emerald-400/35 flex items-center justify-center">
+                  <Users className="w-5 h-5" />
                 </div>
-                <h2 className="text-base tracking-tight">
-                  {editingJobId ? 'Edit Job Posting' : 'Post a Job or Internship'}
-                </h2>
+                <div>
+                  <p className="text-xs font-medium text-emerald-100/65">Total Applicants</p>
+                  <p className="text-2xl font-bold text-white"><CountUp value={applicants.length} /></p>
+                </div>
               </div>
-              {editingJobId && (
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-                  Editing Mode
-                </span>
-              )}
-            </div>
-
-            <div className="grid md:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                  Role Title
-                </label>
-                <input
-                  type="text"
-                  placeholder="Frontend Developer Intern"
-                  required
-                  className="w-full bg-[#fcfefe] border border-sky-200/85 px-3.5 py-2.5 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
-                  value={jobForm.title}
-                  onChange={(e) => setJobForm({ ...jobForm, title: e.target.value })}
-                />
+              <div className="bg-[#0a1611]/95 p-5 rounded-2xl border border-lime-400/25 flex items-center gap-4 hover:border-lime-300/50 transition-all">
+                <div className="w-11 h-11 rounded-xl bg-lime-400/15 text-lime-200 border border-lime-400/30 flex items-center justify-center">
+                  <FileText className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-emerald-100/65">Shortlisted</p>
+                  <p className="text-2xl font-bold text-white"><CountUp value={shortlistedCount} /></p>
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                  Opportunity Type
-                </label>
-                <select
-                  className="w-full bg-[#fcfefe] border border-sky-200/85 px-3.5 py-2.5 rounded-xl text-sm text-slate-800 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition cursor-pointer"
-                  value={jobForm.type}
-                  onChange={(e) => setJobForm({ ...jobForm, type: e.target.value })}
-                >
-                  <option value="Internship">Internship</option>
-                  <option value="Full-Time">Full-Time</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                  Location
-                </label>
-                <input
-                  type="text"
-                  placeholder="Kolkata / Hybrid / Remote"
-                  required
-                  className="w-full bg-[#fcfefe] border border-sky-200/85 px-3.5 py-2.5 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
-                  value={jobForm.location}
-                  onChange={(e) => setJobForm({ ...jobForm, location: e.target.value })}
-                />
+              <div className="bg-[#0a1611]/95 p-5 rounded-2xl border border-teal-400/25 flex items-center gap-4 hover:border-teal-300/50 transition-all">
+                <div className="w-11 h-11 rounded-xl bg-teal-400/15 text-teal-200 border border-teal-400/30 flex items-center justify-center">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-emerald-100/65">Selected</p>
+                  <p className="text-2xl font-bold text-white"><CountUp value={selectedCount} /></p>
+                </div>
               </div>
             </div>
 
-            <div className="grid md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                  Category
-                </label>
-                <input
-                  type="text"
-                  placeholder="Web Development"
-                  required
-                  className="w-full bg-[#fcfefe] border border-sky-200/85 px-3.5 py-2.5 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
-                  value={jobForm.category}
-                  onChange={(e) => setJobForm({ ...jobForm, category: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                  Required Skills (comma-separated)
-                </label>
-                <input
-                  type="text"
-                  placeholder="React, Tailwind CSS, REST APIs"
-                  required
-                  className="w-full bg-[#fcfefe] border border-sky-200/85 px-3.5 py-2.5 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
-                  value={jobForm.requiredSkills}
-                  onChange={(e) => setJobForm({ ...jobForm, requiredSkills: e.target.value })}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                Job Description
-              </label>
-              <textarea
-                placeholder="Describe responsibilities, expectations, and eligibility..."
-                rows="3"
-                required
-                className="w-full bg-[#fcfefe] border border-sky-200/85 px-3.5 py-2.5 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
-                value={jobForm.description}
-                onChange={(e) => setJobForm({ ...jobForm, description: e.target.value })}
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <button
-                type="submit"
-                disabled={submitting}
-                className="bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 disabled:opacity-60 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow-sm shadow-indigo-200/80 transition-all cursor-pointer"
+            {successMessage && (
+              <div
+                role="status"
+                className="px-4 py-3 rounded-xl text-sm border bg-emerald-500/15 text-emerald-100 border-emerald-400/40 flex items-center justify-between gap-3"
               >
-                {submitting
-                  ? editingJobId
-                    ? 'Updating...'
-                    : 'Publishing...'
-                  : editingJobId
-                  ? 'Update Posting'
-                  : 'Publish Posting'}
-              </button>
-              {editingJobId && (
+                <span>{successMessage}</span>
                 <button
                   type="button"
-                  onClick={cancelEdit}
-                  className="px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 bg-white/85 hover:bg-white border border-sky-200/85 transition-colors cursor-pointer"
+                  onClick={() => setSuccessMessage('')}
+                  aria-label="Dismiss success message"
+                  className="text-lg leading-none font-semibold hover:opacity-70 cursor-pointer"
                 >
-                  Cancel Edit
+                  ×
                 </button>
-              )}
-            </div>
-          </form>
-
-          {/* My Job Postings List */}
-          {jobs.length > 0 && (
-            <div className="relative overflow-hidden bg-gradient-to-b from-[#fafbff] via-[#f6f8fd] to-[#f1f4fb] rounded-2xl shadow-sm border border-indigo-200/75">
-              <div className="px-6 py-4 border-b border-indigo-100/90 bg-gradient-to-r from-indigo-100/55 via-[#f8f9ff] to-sky-100/45 flex items-center justify-between">
-                <h2 className="text-base font-semibold tracking-tight text-slate-900">
-                  My Job Postings
-                </h2>
-                <span className="text-xs font-medium text-slate-500">
-                  {jobs.length} {jobs.length === 1 ? 'role' : 'roles'}
-                </span>
               </div>
+            )}
+            {errorMessage && (
+              <div
+                role="alert"
+                className="px-4 py-3 rounded-xl text-sm border bg-rose-500/15 text-rose-200 border-rose-400/35"
+              >
+                {errorMessage}
+              </div>
+            )}
 
-              <div className="divide-y divide-indigo-100/70">
-                {jobs.map((job) => {
-                  const isInternship = job.type?.toLowerCase() === 'internship';
+            {/* Pipeline Board */}
+            {activeTab === 'pipeline' && (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+                {STAGES.map((stage) => {
+                  const stageApps = filteredApplicants.filter((a) => (a.status || 'Applied') === stage);
                   return (
-                    <div
-                      key={job._id}
-                      className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-indigo-50/45 transition-colors"
+                    <section
+                      key={stage}
+                      className="bg-[#0a1611]/90 border border-emerald-500/20 rounded-2xl p-3.5 space-y-3 min-h-[320px]"
                     >
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-semibold text-slate-800">{job.title}</p>
-                          <span
-                            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
-                              isInternship
-                                ? 'bg-amber-100/90 text-amber-800 border-amber-200'
-                                : 'bg-emerald-100/90 text-emerald-800 border-emerald-200'
-                            }`}
-                          >
-                            {job.type}
-                          </span>
-                        </div>
-                        <p className="inline-flex items-center gap-1 text-xs text-slate-500">
-                          <MapPin className="w-3.5 h-3.5 text-indigo-400" />
-                          {job.location}
-                        </p>
+                      <div className="flex items-center justify-between px-1">
+                        <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${stagePillStyle(stage)}`}>
+                          {stage}
+                        </span>
+                        <span className="text-xs font-semibold text-emerald-200/60">{stageApps.length}</span>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleEditJob(job)}
-                          className="text-xs font-semibold text-indigo-700 bg-white/90 hover:bg-indigo-50 border border-indigo-200 px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmModal(job)}
-                          disabled={deletingJobId === job._id}
-                          className="text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200/80 disabled:opacity-60 px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer"
-                        >
-                          {deletingJobId === job._id ? 'Deleting...' : 'Delete'}
-                        </button>
-                      </div>
-                    </div>
+                      {stageApps.length === 0 ? (
+                        <div className="border border-dashed border-emerald-500/20 rounded-xl p-6 text-center text-xs text-emerald-200/45">
+                          No candidates in {stage.toLowerCase()}
+                        </div>
+                      ) : (
+                        stageApps.map((app) => (
+                          <article
+                            key={app._id}
+                            className="bg-[#06100c] border border-emerald-500/20 hover:border-emerald-400/50 rounded-xl p-3.5 space-y-2.5 transition-colors"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-white truncate">
+                                  {app.student?.name || 'Applicant'}
+                                </p>
+                                <p className="text-xs text-emerald-300/85 truncate">
+                                  {app.job?.title || '—'}
+                                </p>
+                              </div>
+                              {app.resumePath && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleResumeDownload(e, app.resumePath)}
+                                  className="shrink-0 rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 border border-emerald-400/30 hover:bg-emerald-500/25 cursor-pointer"
+                                >
+                                  Resume
+                                </button>
+                              )}
+                            </div>
+
+                            {app.job?.location && (
+                              <p className="text-[11px] text-emerald-100/55 flex items-center gap-1">
+                                <MapPin className="w-3 h-3 shrink-0" />
+                                <span className="truncate">{app.job.location}</span>
+                              </p>
+                            )}
+
+                            <select
+                              value={app.status || 'Applied'}
+                              onChange={(e) => handleStatusUpdate(app._id, e.target.value)}
+                              className={`w-full border rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer focus:outline-none ${stagePillStyle(app.status || 'Applied')}`}
+                            >
+                              {STAGES.map((s) => (
+                                <option key={s} value={s} className="bg-[#0a1611] text-emerald-50">
+                                  {s}
+                                </option>
+                              ))}
+                            </select>
+                          </article>
+                        ))
+                      )}
+                    </section>
                   );
                 })}
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Applicants Management Table */}
-          <div className="relative overflow-hidden bg-gradient-to-b from-[#fafbff] via-[#f6f8fd] to-[#f1f4fb] rounded-2xl shadow-sm border border-indigo-200/75">
-            <div className="px-6 py-4 border-b border-indigo-100/90 bg-gradient-to-r from-indigo-100/55 via-[#f8f9ff] to-amber-100/45 flex items-center justify-between">
-              <h2 className="text-base font-semibold tracking-tight text-slate-900">
-                Applicants Review
-              </h2>
-              <span className="text-xs font-medium text-slate-500">
-                {applicants.length} {applicants.length === 1 ? 'applicant' : 'applicants'}
-              </span>
-            </div>
+            {/* Post / Edit Job */}
+            {activeTab === 'post-job' && (
+              <form
+                id="job-posting-form"
+                onSubmit={handlePostJob}
+                className="bg-[#0a1611]/95 p-6 rounded-2xl border border-emerald-500/25 space-y-4"
+              >
+                <div className="flex items-center gap-2 text-white font-semibold">
+                  <PlusCircle className="w-5 h-5 text-emerald-300" />
+                  <h2>{editingJobId ? 'Edit Job Posting' : 'Post a Job or Internship'}</h2>
+                </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr className="bg-indigo-50/70 border-b border-indigo-100/90 text-[11px] uppercase tracking-wider text-slate-500">
-                    <th className="py-3.5 px-6 font-semibold">Candidate</th>
-                    <th className="py-3.5 px-6 font-semibold">Role Applied</th>
-                    <th className="py-3.5 px-6 font-semibold">Resume</th>
-                    <th className="py-3.5 px-6 font-semibold">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-indigo-100/60">
-                  {applicants.map((app) => (
-                    <tr key={app._id} className="hover:bg-indigo-50/50 transition-colors">
-                      <td className="py-3.5 px-6 font-semibold text-slate-800">
-                        {app.student?.name || 'Applicant'}
-                      </td>
-                      <td className="py-3.5 px-6 text-slate-600">{app.job?.title || '—'}</td>
-                      <td className="py-3.5 px-6">
-                        {app.resumePath ? (
+                <div className="grid md:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-emerald-100/65 mb-1">Role Title</label>
+                    <input
+                      type="text"
+                      placeholder="Frontend Developer Intern"
+                      required
+                      className="w-full bg-[#050d09] border border-emerald-500/25 px-3.5 py-2.5 rounded-xl text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
+                      value={jobForm.title}
+                      onChange={(e) => setJobForm({ ...jobForm, title: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-emerald-100/65 mb-1">Opportunity Type</label>
+                    <select
+                      className="w-full bg-[#050d09] border border-emerald-500/25 px-3.5 py-2.5 rounded-xl text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
+                      value={jobForm.type}
+                      onChange={(e) => setJobForm({ ...jobForm, type: e.target.value })}
+                    >
+                      <option value="Internship">Internship</option>
+                      <option value="Full-Time">Full-Time</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-emerald-100/65 mb-1">Location</label>
+                    <input
+                      type="text"
+                      placeholder="Kolkata / Hybrid / Remote"
+                      required
+                      className="w-full bg-[#050d09] border border-emerald-500/25 px-3.5 py-2.5 rounded-xl text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
+                      value={jobForm.location}
+                      onChange={(e) => setJobForm({ ...jobForm, location: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-emerald-100/65 mb-1">Category</label>
+                    <input
+                      type="text"
+                      placeholder="Web Development"
+                      required
+                      className="w-full bg-[#050d09] border border-emerald-500/25 px-3.5 py-2.5 rounded-xl text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
+                      value={jobForm.category}
+                      onChange={(e) => setJobForm({ ...jobForm, category: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-emerald-100/65 mb-1">
+                      Required Skills (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="React, Tailwind CSS, REST APIs"
+                      required
+                      className="w-full bg-[#050d09] border border-emerald-500/25 px-3.5 py-2.5 rounded-xl text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
+                      value={jobForm.requiredSkills}
+                      onChange={(e) => setJobForm({ ...jobForm, requiredSkills: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-emerald-100/65 mb-1">Job Description</label>
+                  <textarea
+                    placeholder="Describe responsibilities, expectations, and eligibility..."
+                    rows="3"
+                    required
+                    className="w-full bg-[#050d09] border border-emerald-500/25 px-3.5 py-2.5 rounded-xl text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
+                    value={jobForm.description}
+                    onChange={(e) => setJobForm({ ...jobForm, description: e.target.value })}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 disabled:opacity-60 text-[#04100b] px-5 py-2.5 rounded-xl text-sm font-semibold shadow-[0_0_20px_rgba(16,185,129,0.28)] transition-all cursor-pointer"
+                  >
+                    {submitting
+                      ? editingJobId ? 'Updating...' : 'Publishing...'
+                      : editingJobId ? 'Update Posting' : 'Publish Posting'}
+                  </button>
+                  {editingJobId && (
+                    <button
+                      type="button"
+                      onClick={cancelEdit}
+                      className="px-5 py-2.5 rounded-xl text-sm font-semibold text-emerald-100 bg-emerald-950/80 border border-emerald-500/25 hover:bg-emerald-900/60 cursor-pointer"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+              </form>
+            )}
+
+            {/* My Job Postings */}
+            {activeTab === 'jobs' && (
+              <div className="bg-[#0a1611]/95 rounded-2xl border border-emerald-500/25 overflow-hidden">
+                <div className="px-6 py-4 border-b border-emerald-500/20">
+                  <h2 className="text-base font-semibold text-white">My Job Postings</h2>
+                </div>
+                {jobs.length === 0 ? (
+                  <p className="px-6 py-10 text-center text-sm text-emerald-200/55">
+                    No job postings yet. Switch to Post Role to publish one.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-emerald-500/15">
+                    {jobs.map((job) => (
+                      <div key={job._id} className="px-6 py-4 flex items-center justify-between gap-4">
+                        <div>
+                          <p className="text-sm font-semibold text-white">{job.title}</p>
+                          <p className="text-xs text-emerald-100/60">{job.location} · {job.type}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={(e) => handleResumeDownload(e, app.resumePath)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-white/90 hover:bg-indigo-50 border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition-colors cursor-pointer"
+                            onClick={() => handleEditJob(job)}
+                            className="text-xs font-medium text-emerald-200 bg-emerald-500/15 border border-emerald-400/30 hover:bg-emerald-500/25 px-3 py-1.5 rounded-lg cursor-pointer"
                           >
-                            View Resume
+                            Edit
                           </button>
-                        ) : (
-                          <span className="text-slate-400">N/A</span>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-6">
-                        <select
-                          value={app.status}
-                          onChange={(e) => handleStatusUpdate(app._id, e.target.value)}
-                          className={`border rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer focus:outline-none transition ${statusSelectStyle(app.status)}`}
-                        >
-                          <option value="Applied">Applied</option>
-                          <option value="Shortlisted">Shortlisted</option>
-                          <option value="Selected">Selected</option>
-                          <option value="Rejected">Rejected</option>
-                        </select>
-                      </td>
-                    </tr>
-                  ))}
-                  {applicants.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan="4"
-                        className="py-11 px-6 text-center text-slate-500 bg-[#fcfdff]/70"
-                      >
-                        No applications received yet.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmModal(job)}
+                            disabled={deletingJobId === job._id}
+                            className="text-xs font-semibold text-rose-200 bg-rose-500/15 border border-rose-400/30 hover:bg-rose-500/25 disabled:opacity-60 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                          >
+                            {deletingJobId === job._id ? 'Deleting...' : 'Delete'}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Company Profile */}
+            {activeTab === 'company' && (
+              <form
+                onSubmit={handleCompanyProfileSave}
+                className="bg-[#0a1611]/95 p-6 rounded-2xl border border-emerald-500/25 space-y-4"
+              >
+                <div className="flex items-center gap-2 text-white font-semibold">
+                  <Building2 className="w-5 h-5 text-emerald-300" />
+                  <h2>Company Profile</h2>
+                </div>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-emerald-100/65 mb-1">Company Name</label>
+                    <input
+                      type="text"
+                      className="w-full bg-[#050d09] border border-emerald-500/25 px-3.5 py-2.5 rounded-xl text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
+                      value={companyProfile.companyName}
+                      onChange={(e) => setCompanyProfile({ ...companyProfile, companyName: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-emerald-100/65 mb-1">Website</label>
+                    <input
+                      type="url"
+                      className="w-full bg-[#050d09] border border-emerald-500/25 px-3.5 py-2.5 rounded-xl text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
+                      value={companyProfile.website}
+                      onChange={(e) => setCompanyProfile({ ...companyProfile, website: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-emerald-100/65 mb-1">Company Description</label>
+                  <textarea
+                    rows="3"
+                    className="w-full bg-[#050d09] border border-emerald-500/25 px-3.5 py-2.5 rounded-xl text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
+                    value={companyProfile.companyDescription}
+                    onChange={(e) => setCompanyProfile({ ...companyProfile, companyDescription: e.target.value })}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 disabled:opacity-60 text-[#04100b] px-5 py-2.5 rounded-xl text-sm font-semibold shadow-[0_0_20px_rgba(16,185,129,0.28)] transition-all cursor-pointer"
+                >
+                  {savingProfile ? 'Saving...' : 'Save Company Profile'}
+                </button>
+              </form>
+            )}
+          </main>
+
+          {/* Right Quick Actions Rail */}
+          <aside className="bg-gradient-to-b from-[#0c2118] to-[#0a1611] border border-emerald-500/25 rounded-2xl p-4 h-fit space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-white">Hiring Copilot</h2>
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400" />
+              </span>
             </div>
-          </div>
+            <p className="text-xs text-emerald-100/65 leading-relaxed">
+              Review resumes and update stages directly inside the pipeline columns.
+            </p>
+            <button
+              type="button"
+              onClick={() => setActiveTab('post-job')}
+              className="w-full text-left bg-[#06100c] hover:border-emerald-400/50 border border-emerald-500/20 rounded-xl p-3 transition-colors cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-emerald-200 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
+                <span>Post New Opportunity</span>
+              </p>
+              <p className="text-[11px] text-emerald-100/55 mt-0.5">Publish an internship or full-time role</p>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('company')}
+              className="w-full text-left bg-[#06100c] hover:border-emerald-400/50 border border-emerald-500/20 rounded-xl p-3 transition-colors cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-white">Edit Company Profile</p>
+              <p className="text-[11px] text-emerald-100/55 mt-0.5">Update branding, website, and bio</p>
+            </button>
+            <div className="pt-2 border-t border-emerald-500/15 flex items-center gap-2 text-[11px] text-emerald-100/60">
+              <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              <span>Rejected applicants stay grouped in the fourth column.</span>
+            </div>
+          </aside>
         </div>
       </div>
 

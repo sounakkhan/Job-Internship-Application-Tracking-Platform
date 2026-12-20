@@ -15,6 +15,7 @@
   body {
     @apply bg-slate-50 text-slate-900 antialiased selection:bg-indigo-100 selection:text-indigo-700;
   }
+<<<<<<< HEAD
   h1, h2, h3 {
     font-family: var(--font-display);
     letter-spacing: -0.015em;
@@ -173,3 +174,131 @@
 .radar-sweep {
   animation: radar-sweep 5s linear infinite;
 }
+=======
+}
+
+.auth-aurora {
+  background:
+    radial-gradient(circle at 18% 20%, rgba(125, 211, 252, 0.72), transparent 34%),
+    radial-gradient(circle at 82% 18%, rgba(196, 181, 253, 0.68), transparent 38%),
+    radial-gradient(circle at 65% 86%, rgba(165, 180, 252, 0.62), transparent 38%),
+    linear-gradient(135deg, #e0f2fe 0%, #eef2ff 48%, #dbeafe 100%);
+  background-size: 140% 140%;
+  animation: auth-mesh 18s ease-in-out infinite alternate;
+}
+
+.auth-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(70px);
+  opacity: 0.48;
+  will-change: transform;
+}
+
+.auth-blob-one {
+  width: 24rem;
+  height: 24rem;
+  left: -8rem;
+  top: -7rem;
+  background: #38bdf8;
+  animation: auth-drift-one 16s ease-in-out infinite alternate;
+}
+
+.auth-blob-two {
+  width: 28rem;
+  height: 28rem;
+  right: -10rem;
+  top: 8%;
+  background: #a78bfa;
+  animation: auth-drift-two 20s ease-in-out infinite alternate;
+}
+
+.auth-blob-three {
+  width: 22rem;
+  height: 22rem;
+  left: 48%;
+  bottom: -10rem;
+  background: #818cf8;
+  animation: auth-drift-three 14s ease-in-out infinite alternate;
+}
+
+.auth-shimmer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  transform: translateX(-180%) skewX(-22deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.38), transparent);
+  animation: auth-shimmer 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes auth-mesh {
+  0% { background-position: 0% 20%; }
+  100% { background-position: 100% 80%; }
+}
+
+@keyframes auth-drift-one {
+  to { transform: translate(7rem, 5rem) scale(1.12); }
+}
+
+@keyframes auth-drift-two {
+  to { transform: translate(-6rem, 7rem) scale(0.92); }
+}
+
+@keyframes auth-drift-three {
+  to { transform: translate(-5rem, -4rem) scale(1.08); }
+}
+
+@keyframes auth-shimmer {
+  0%, 58% { transform: translateX(-180%) skewX(-22deg); }
+  86%, 100% { transform: translateX(330%) skewX(-22deg); }
+}
+
+.auth-primary-button {
+  position: relative;
+  isolation: isolate;
+  background-size: 200% 100%;
+  animation: auth-button-gradient 5s ease-in-out infinite;
+}
+
+.auth-primary-button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  transform: translateX(-220%) skewX(-22deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+  animation: auth-button-shimmer 3.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes auth-button-gradient {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+@keyframes auth-button-shimmer {
+  0%, 55% { transform: translateX(-220%) skewX(-22deg); }
+  82%, 100% { transform: translateX(320%) skewX(-22deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-aurora,
+  .auth-blob,
+  .auth-shimmer::before,
+  .auth-primary-button,
+  .auth-primary-button::after {
+    animation: none;
+  }
+}
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #15192b inset !important;
+  -webkit-text-fill-color: #ffffff !important;
+  caret-color: #ffffff !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
+>>>>>>> c785439 (feat: add dark animated Login and Register pages)

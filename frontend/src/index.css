@@ -15,7 +15,6 @@
   body {
     @apply bg-slate-50 text-slate-900 antialiased selection:bg-indigo-100 selection:text-indigo-700;
   }
-<<<<<<< HEAD
   h1, h2, h3 {
     font-family: var(--font-display);
     letter-spacing: -0.015em;
@@ -149,14 +148,6 @@
 .marquee-track:hover { animation-play-state: paused; }
 .draw-line.is-visible { animation: draw-line 1s 0.2s ease-out both; transform-origin: left; }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-  }
-  .reveal { opacity: 1; transform: none; }
-}
 @keyframes orbit-spin {
   from { transform: rotate(0deg); }
   to   { transform: rotate(360deg); }
@@ -174,9 +165,8 @@
 .radar-sweep {
   animation: radar-sweep 5s linear infinite;
 }
-=======
-}
 
+/* ---------- Auth ---------- */
 .auth-aurora {
   background:
     radial-gradient(circle at 18% 20%, rgba(125, 211, 252, 0.72), transparent 34%),
@@ -283,15 +273,11 @@
   82%, 100% { transform: translateX(320%) skewX(-22deg); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .auth-aurora,
-  .auth-blob,
-  .auth-shimmer::before,
-  .auth-primary-button,
-  .auth-primary-button::after {
-    animation: none;
-  }
+@keyframes onAutoFillStart {
+  from { opacity: 0.99; }
+  to   { opacity: 1; }
 }
+
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus,
@@ -300,5 +286,22 @@ input:-webkit-autofill:active {
   -webkit-text-fill-color: #ffffff !important;
   caret-color: #ffffff !important;
   transition: background-color 5000s ease-in-out 0s;
+  animation-name: onAutoFillStart;
+  animation-duration: 0.01s;
 }
->>>>>>> c785439 (feat: add dark animated Login and Register pages)
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .reveal { opacity: 1; transform: none; }
+  .auth-aurora,
+  .auth-blob,
+  .auth-shimmer::before,
+  .auth-primary-button,
+  .auth-primary-button::after {
+    animation: none;
+  }
+}

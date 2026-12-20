@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { Check, Users } from 'lucide-react';
-import { cn } from '../dashboard/utils';
+import { cn } from "../login/utils";
 
 const candidates = [
   { initials: 'PK', name: 'Priya Kapoor', skills: 'React · TypeScript', score: 94, shortlisted: true },
